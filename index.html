@@ -3237,9 +3237,9 @@ self.onmessage = function(e){
     judul: 'KEBIJAKAN GAJI & BONUS SALES',
     tables: [
       { key: 'target', title: 'TARGET PENJUALAN', cols: [{ h: 'Produk', t: 'text' }, { h: 'Target', t: 'num' }, { h: 'Satuan', t: 'text' }], rows: [['Minyak', 2200, 'Krat'], ['Mie', 2000, 'Ball'], ['Sambal Cabe Gunung Botol 600 ml', 300, 'Karton'], ['Rupa - Rupa', 20000000, 'Rp']], notes: [] },
-      { key: 'sambal', title: 'BONUS PRODUK SAMBEL CABAI GUNUNG BOTOL 600 ML', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Karton(Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[300, 300, 'Insentif per karton'], [500, 400, 'Insentif per karton']], notes: [] },
       { key: 'fitri', title: 'BONUS PRESENTASE PER KARTON FITRI (MINYAK)', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus per Karton (Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[600, 150, 'Bonus presentase per karton'], [1000, 200, 'Bonus presentase per karton'], [1500, 250, 'Bonus presentase per karton'], [2000, 300, 'Bonus presentase per karton']], notes: ['Bonus presentase dihitung per karton sesuai volume penjualan yang dicapai.'] },
       { key: 'mie', title: 'MIE & BIHUN', cols: [{ h: 'Volume Penjualan (Ball, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Ball (Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[1000, 150, 'Insentif per Ball'], [2000, 200, 'Insentif per Ball'], [3000, 300, 'Insentif per Ball']], notes: ['Angka di atas merupakan insentif/bonus per Ball untuk penjualan Mie & Bihun sesuai volume yang dicapai.'] },
+      { key: 'sambal', title: 'BONUS PRODUK SAMBEL CABAI GUNUNG BOTOL 600 ML', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Karton(Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[300, 300, 'Insentif per karton'], [500, 400, 'Insentif per karton']], notes: [] },
       { key: 'gaji', title: 'GAJI POKOK BERDASARKAN PENCAPAIAN TARGET', cols: [{ h: 'Pencapaian', t: 'text' }, { h: 'Gaji Pokok (Rp)', t: 'num' }], rows: [['Tidak capai target', 780000], ['Capai satu (1) target', 1040000], ['Capai dua (2) target', 1352000], ['Capai tiga (3) target', 1554000], ['Capai empat (4) target', 1709000]], notes: [] }
     ]
   }; }
@@ -3254,6 +3254,11 @@ self.onmessage = function(e){
       const nu = /minyak/i.test(nm) ? 'Krat' : /^mie/i.test(nm) ? 'Ball' : /sambal/i.test(nm) ? 'Karton' : null;
       if (nu && r[2] !== nu){ r[2] = nu; ch = true; }
     });
+    /* urutan tabel mengikuti daftar Target Penjualan: Minyak, Mie, Sambal, lalu Gaji Pokok */
+    const rk = { target: 0, fitri: 1, mie: 2, sambal: 3, gaji: 4 }, rg = T => (T.key in rk ? rk[T.key] : 9);
+    const before = ATURAN_GB.tables.map(T => T.key).join();
+    ATURAN_GB.tables = ATURAN_GB.tables.map((T, i) => ({ T, i })).sort((x, y) => (rg(x.T) - rg(y.T)) || (x.i - y.i)).map(x => x.T);
+    if (before !== ATURAN_GB.tables.map(T => T.key).join()) ch = true;
     const Ts = (ATURAN_GB.tables || []).find(T => T.key === 'sambal');
     if (Ts && Ts.cols[1] && Ts.cols[1].h === 'Bonus / Insentif per Ball (Rp)'){ Ts.cols[1].h = 'Bonus / Insentif per Karton(Rp)'; ch = true; }
     if (ch) localStorage.setItem('aturanGB', JSON.stringify(ATURAN_GB));
