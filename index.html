@@ -3339,6 +3339,26 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
       + rupa + grand + slipHtml(K, periode) + '</div>';
   }
   function tswSet(k, v){ const n = Number(String(v).replace(/[^\d]/g, '')) || 0; const c = tswC(); if (k === 'q') c.q = n; else c.b = n; tswSave(); tswPaint(false); }
+  /* Salin sheet ke sheet baru dengan geser baris (dr) & kolom (dc): memberi margin kosong di atas dan kiri seperti tampilan acuan */
+  function tswShift(wb, src, dr, dc, name, widths){
+    const dst = wb.addWorksheet(name, { views: [{ showGridLines: false }] });
+    dst.columns = widths.map(w => ({ width: w }));
+    const colNum = L => L.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+    src.eachRow({ includeEmpty: false }, (row, rn0) => {
+      const tr = dst.getRow(rn0 + dr); if (row.height) tr.height = row.height;
+      row.eachCell({ includeEmpty: false }, (cell, cn) => {
+        const t = dst.getCell(rn0 + dr, cn + dc);
+        if (cell.type !== ExcelJS.ValueType.Merge) t.value = cell.value;
+        t.style = JSON.parse(JSON.stringify(cell.style || {}));
+      });
+    });
+    (src.model.merges || []).forEach(m => {
+      const p = m.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/); if (!p) return;
+      dst.mergeCells(+p[2] + dr, colNum(p[1]) + dc, +p[4] + dr, colNum(p[3]) + dc);
+    });
+    wb.removeWorksheet(src.id);
+    return dst;
+  }
   async function tswExportExcel(){
     if (typeof ExcelJS === 'undefined') return alert('Library Excel belum termuat (perlu internet). Muat ulang halaman lalu coba lagi.');
     try {
@@ -3346,7 +3366,7 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
       try { tswApplyData(await tswData()); } catch(e){ console.warn('reload untuk export gagal', e); }
       const list = _tswList, K = bonCalc(), c = K.c, cf = K.cf, periode = filters.month ? monthLabel(filters.month) : 'Semua bulan';
       const wb = new ExcelJS.Workbook(); wb.creator = 'Rekap Penjualan'; wb.created = new Date();
-      const ws = wb.addWorksheet('Perolehan Gaji & Bonus', { views: [{ showGridLines: false }] });
+      const ws = wb.addWorksheet('_tmp', { views: [{ showGridLines: false }] });
       ws.columns = [32, 10, 12, 13, 14, 15, 15, 19, 20].map(w => ({ width: w }));
       const thin = { style: 'thin', color: { argb: 'FF7F8FA6' } }, bd = { top: thin, left: thin, bottom: thin, right: thin };
       const F = (b, col) => ({ name: 'Arial', size: 10, bold: !!b, color: { argb: col || 'FF000000' } });
@@ -3406,8 +3426,9 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
       r += 1;
       ws.getCell(r, 1).value = 'TOTAL NILAI BONUS = Rp ' + (N(K.grand) ? rn(K.grand) : '....................'); ws.getCell(r, 1).font = { name: 'Arial', size: 12, bold: true };
       /* Sheet utama berakhir di sini — SLIP GAJI di sheet terpisah agar lebar kolom mandiri */
-      ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 }, printArea: 'A1:I' + r };
-      ws.headerFooter = { oddFooter: '&LDicetak &D&RHalaman &P / &N' };
+      const ws2 = tswShift(wb, ws, 3, 1, 'Perolehan Gaji & Bonus', [4.5, 32, 10, 12, 13, 14, 15, 15, 19, 20]);
+      ws2.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 }, printArea: 'A1:J' + (r + 3) };
+      ws2.headerFooter = { oddFooter: '&LDicetak &D&RHalaman &P / &N' };
 
       slipSheet(wb, K, periode);   /* sheet terpisah: Slip Gaji */
       await downloadWorkbook(wb, 'Perolehan_Gaji_Bonus_Sales_' + tswSales + '_' + (filters.month ? periode.replace(/[^A-Za-z0-9]+/g, '_') : 'Semua_Bulan') + '.xlsx');
