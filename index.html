@@ -160,6 +160,14 @@ body.dark .tsw-title{color:#93c5fd}
 .atr-ta{width:100%;box-sizing:border-box;margin-top:4px;padding:6px 8px;border:1px solid var(--input-border);border-radius:6px;font:12.5px Arial;background:var(--input-bg,#fff);color:var(--text);resize:vertical}
 .atr-x{padding:3px 8px;border:1px solid #fca5a5;background:#fee2e2;color:#b42318;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer}
 .atr-x:hover{filter:brightness(.95)}
+.atr-pick{margin-top:4px;border:1px solid var(--input-border);border-radius:6px;background:var(--input-bg,#fff)}
+.atr-pick>summary{cursor:pointer;padding:4px 8px;font-size:12px;font-weight:600;color:#1f4e79}
+.atr-pbox{padding:6px 8px;border-top:1px solid var(--input-border);font-size:12px}
+.atr-pbox .atr-in{margin-bottom:6px}
+.atr-all{display:block;padding:3px 0 5px;border-bottom:1px solid var(--input-border);margin-bottom:3px;cursor:pointer}
+.atr-plist{max-height:220px;overflow:auto}
+.atr-pi{display:block;padding:2px 0;cursor:pointer}
+.atr-pi:hover{background:rgba(31,78,121,.08)}
 .atr-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
 .atr-chip{display:inline-flex;align-items:center;gap:4px;margin:1px 4px 1px 0;padding:2px 8px;border-radius:12px;background:#e0ecf8;color:#1f4e79;font-size:12px;line-height:1.5}
 .atr-chx{border:0;background:transparent;color:#b42318;font-weight:700;cursor:pointer;padding:0 2px;font-size:12px}
@@ -3308,7 +3316,7 @@ self.onmessage = function(e){
     } catch(e){ console.warn('sinkron aturan gagal', e); }
   }
   function aturanRp(n){ return (n == null || n === '') ? '-' : Number(n).toLocaleString('id-ID'); }
-  function aturanRepaint(){ const b = document.getElementById('s15TargetBox'); if (b && s15Sub === 'aturan') b.innerHTML = aturanHtml(); }
+  function aturanRepaint(){ const b = document.getElementById('s15TargetBox'); if (b && s15Sub === 'aturan'){ b.innerHTML = aturanHtml(); b.querySelectorAll('input.atr-pall[data-ind]').forEach(x => { x.indeterminate = true; }); } }
   function aturanToggleEdit(){ aturanEdit = !aturanEdit; aturanRepaint(); if (aturanEdit){ try { Promise.resolve(s18LoadAll()).then(aturanRepaint); } catch(e){} } }
   function aturanSetJudul(v){ ATURAN_GB.judul = v.trim() || 'KEBIJAKAN GAJI & BONUS PENJUALAN'; aturanSave(); }
   function aturanSetTitle(ti, v){ ATURAN_GB.tables[ti].title = v.trim() || 'TABEL'; aturanSave(); }
@@ -3330,21 +3338,58 @@ self.onmessage = function(e){
     const f = all.filter(nm => rupaSubCat(nm) === o.v);
     return f;
   }
-  function aturanProdAdd(ti, ri, ci, inp){
-    const v = String(inp.value || '').trim(); inp.value = ''; if (!v) return;
-    const list = aturanProdListFor(ti, ri), hit = list.find(x => x.toLowerCase() === v.toLowerCase());
-    if (list.length && !hit){ alert('Produk "' + v + '" tidak ada di daftar produk. Pilih dari daftar yang muncul.'); return; }
-    const nm = hit || v, cell = ATURAN_GB.tables[ti].rows[ri];
-    if (!Array.isArray(cell[ci])) cell[ci] = [];
-    if (!cell[ci].some(x => String(x).toLowerCase() === nm.toLowerCase())) cell[ci].push(nm);
-    aturanSave(); aturanRepaint();
+  const aturanPanelOpen = {};
+  function aturanPanelState(k, o){ aturanPanelOpen[k] = !!o; }
+  function aturanProdChips(ti, ri, ci, a){
+    const E = escHtml;
+    return a.map((nm, k) => '<span class="atr-chip">' + E(nm) + '<button type="button" class="atr-chx" title="Hapus produk" onclick="aturanProdDel(' + ti + ',' + ri + ',' + ci + ',' + k + ')">✕</button></span>').join('');
   }
-  function aturanProdDel(ti, ri, ci, k){ const c = ATURAN_GB.tables[ti].rows[ri][ci]; if (Array.isArray(c)) c.splice(k, 1); aturanSave(); aturanRepaint(); }
+  /* perbarui chip, hitungan, centang & status "Pilih semua" tanpa menggambar ulang daftar (posisi scroll tetap) */
+  function aturanProdSync(ti, ri, ci){
+    const arr = ATURAN_GB.tables[ti].rows[ri][ci], a = Array.isArray(arr) ? arr : [], id = ti + '_' + ri;
+    const c = document.getElementById('atrC_' + id); if (c) c.innerHTML = aturanProdChips(ti, ri, ci, a);
+    const d = document.getElementById('atrD_' + id); if (!d) return;
+    const low = new Set(a.map(x => String(x).toLowerCase())); let n = 0, tot = 0;
+    d.querySelectorAll('input.atr-pk').forEach(cb => { const on = low.has(String(cb.dataset.n).toLowerCase()); cb.checked = on; tot++; if (on) n++; });
+    const nEl = document.getElementById('atrN_' + id); if (nEl) nEl.textContent = a.length;
+    const all = document.getElementById('atrA_' + id); if (all){ all.checked = tot > 0 && n === tot; all.indeterminate = n > 0 && n < tot; }
+  }
+  function aturanProdToggle(ti, ri, ci, cb){
+    const row = ATURAN_GB.tables[ti].rows[ri], nm = cb.dataset.n;
+    if (!Array.isArray(row[ci])) row[ci] = [];
+    const k = row[ci].findIndex(x => String(x).toLowerCase() === nm.toLowerCase());
+    if (cb.checked && k < 0) row[ci].push(nm); else if (!cb.checked && k >= 0) row[ci].splice(k, 1);
+    aturanSave(); aturanProdSync(ti, ri, ci);
+  }
+  function aturanProdAll(ti, ri, ci, on){   /* berlaku untuk produk yang sedang tampil (sesuai kotak cari) */
+    const d = document.getElementById('atrD_' + ti + '_' + ri); if (!d) return;
+    const row = ATURAN_GB.tables[ti].rows[ri]; if (!Array.isArray(row[ci])) row[ci] = [];
+    d.querySelectorAll('label.atr-pi').forEach(lb => {
+      if (lb.style.display === 'none') return;
+      const nm = lb.querySelector('input').dataset.n, k = row[ci].findIndex(x => String(x).toLowerCase() === nm.toLowerCase());
+      if (on && k < 0) row[ci].push(nm); else if (!on && k >= 0) row[ci].splice(k, 1);
+    });
+    aturanSave(); aturanProdSync(ti, ri, ci);
+  }
+  function aturanProdFilter(inp){
+    const q = inp.value.trim().toLowerCase(), box = inp.closest('.atr-pbox'); if (!box) return;
+    box.querySelectorAll('label.atr-pi').forEach(lb => { lb.style.display = (!q || lb.textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none'; });
+  }
+  function aturanProdDel(ti, ri, ci, k){ const c = ATURAN_GB.tables[ti].rows[ri][ci]; if (Array.isArray(c)) c.splice(k, 1); aturanSave(); aturanProdSync(ti, ri, ci); }
   function aturanProdCell(ti, ri, ci, arr, ed){
-    const E = escHtml, a = Array.isArray(arr) ? arr : [];
-    const chips = a.map((nm, k) => '<span class="atr-chip">' + E(nm) + (ed ? '<button type="button" class="atr-chx" title="Hapus produk" onclick="aturanProdDel(' + ti + ',' + ri + ',' + ci + ',' + k + ')">✕</button>' : '') + '</span>').join('');
-    if (!ed) return chips || '-';
-    return (chips ? '<div class="atr-chips">' + chips + '</div>' : '') + '<datalist id="atrPL_' + ti + '_' + ri + '">' + aturanProdListFor(ti, ri).map(x => '<option value="' + E(x) + '">').join('') + '</datalist><input class="atr-in" list="atrPL_' + ti + '_' + ri + '" placeholder="+ pilih / ketik produk lalu Enter" onchange="aturanProdAdd(' + ti + ',' + ri + ',' + ci + ',this)">';
+    const E = escHtml, a = Array.isArray(arr) ? arr : [], id = ti + '_' + ri;
+    if (!ed) return a.length ? a.map(nm => '<span class="atr-chip">' + E(nm) + '</span>').join('') : '-';
+    const list = aturanProdListFor(ti, ri), low = new Set(a.map(x => String(x).toLowerCase()));
+    const sel = list.filter(x => low.has(x.toLowerCase())).length;
+    const items = list.map(nm => '<label class="atr-pi"><input type="checkbox" class="atr-pk" data-n="' + E(nm) + '"' + (low.has(nm.toLowerCase()) ? ' checked' : '') + ' onchange="aturanProdToggle(' + ti + ',' + ri + ',' + ci + ',this)"> ' + E(nm) + '</label>').join('');
+    return '<div class="atr-chips" id="atrC_' + id + '">' + aturanProdChips(ti, ri, ci, a) + '</div>'
+      + '<details class="atr-pick" id="atrD_' + id + '"' + (aturanPanelOpen[id] ? ' open' : '') + ' ontoggle="aturanPanelState(\'' + id + '\',this.open)"><summary>Pilih produk (<span id="atrN_' + id + '">' + a.length + '</span> dipilih)</summary>'
+      + (list.length
+        ? '<div class="atr-pbox"><input class="atr-in" placeholder="Cari produk…" oninput="aturanProdFilter(this)">'
+          + '<label class="atr-all"><input type="checkbox" class="atr-pall" id="atrA_' + id + '"' + (sel === list.length ? ' checked' : '') + (sel > 0 && sel < list.length ? ' data-ind="1"' : '') + ' onchange="aturanProdAll(' + ti + ',' + ri + ',' + ci + ',this.checked)"> <b>Pilih semua</b></label>'
+          + '<div class="atr-plist">' + items + '</div></div>'
+        : '<div class="atr-pbox" style="color:var(--muted)">Belum ada produk pada sub kategori ini.</div>')
+      + '</details>';
   }
   function aturanAddRow(ti){ const T = ATURAN_GB.tables[ti]; T.rows.push(T.cols.map(c => c.t === 'num' ? null : (c.t === 'prod' ? [] : ''))); aturanSave(); aturanRepaint(); }
   function aturanDelRow(ti, ri){ const T = ATURAN_GB.tables[ti]; if (!confirm('Hapus baris ' + (ri + 1) + ' dari tabel "' + T.title + '"?')) return; T.rows.splice(ri, 1); aturanSave(); aturanRepaint(); }
