@@ -3333,7 +3333,7 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
       return sub(judul + ' :') + tbl + tn;
     };
     const rupa = secR(K.secs[0], 'TARGET NOMINAL RUPA RUPA') + secR(K.secs[1], 'TARGET NOMINAL RUPA RUPA (Produk khusus)');
-    const grand = '<div class="tsw-note" style="font-size:14px;margin-top:28px;padding-top:14px;border-top:2px solid var(--input-border)"><b>TOTAL NILAI BONUS = Rp ' + rn(K.grand) + '</b></div>';
+    const grand = '<div class="tsw-note" style="font-size:14px;margin-top:28px;padding-top:14px;border-top:2px solid var(--input-border)"><b>TOTAL NILAI BONUS = Rp ' + (N(K.grand) ? rn(K.grand) : '....................') + '</b></div>';
     return '<div class="tsw"><div class="tsw-title">PEROLEHAN GAJI &amp; BONUS SALES</div><div class="tsw-meta"><span><select class="tsw-sel" onchange="tswSetSales(this.value)">' + ['SEMUA'].concat(SO).map(n => '<option' + (n === tswSales ? ' selected' : '') + '>' + n + '</option>').join('') + '</select><button type="button" class="bon-nav" onclick="tswGoSub(\'bonus\')">&larr; Hitung Gaji &amp; Bonus per Sales</button></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">' + escHtml(periode) + '<button type="button" class="bon-nav" style="margin-left:0" onclick="tswExportExcel()">💾 Save Excel</button></span></div>'
       + sub('TARGET QTY PENJUALAN :') + tblT + note
       + rupa + grand + slipHtml(K, periode) + '</div>';
@@ -3404,7 +3404,7 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
         r += 1;
       });
       r += 1;
-      ws.getCell(r, 1).value = 'TOTAL NILAI BONUS = Rp ' + rn(K.grand); ws.getCell(r, 1).font = { name: 'Arial', size: 12, bold: true };
+      ws.getCell(r, 1).value = 'TOTAL NILAI BONUS = Rp ' + (N(K.grand) ? rn(K.grand) : '....................'); ws.getCell(r, 1).font = { name: 'Arial', size: 12, bold: true };
       /* Sheet utama berakhir di sini — SLIP GAJI di sheet terpisah agar lebar kolom mandiri */
       ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 }, printArea: 'A1:I' + r };
       ws.headerFooter = { oddFooter: '&LDicetak &D&RHalaman &P / &N' };
@@ -3790,7 +3790,7 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
       + '</select><button type="button" class="bon-nav" onclick="tswGoSub(\'aturan\')">&larr; Aturan Umum Gaji &amp; Bonus</button><button type="button" class="bon-nav" onclick="tswGoSub(\'target\')">Perolehan Gaji &amp; Bonus Sales &rarr;</button></span><span>' + escHtml(periode) + '</span></div>'
       + bonOvBar(K) + '<div class="tsw-sub" style="margin-top:24px">TARGET QTY PENJUALAN :</div>' + t1
       + t2
-      + '<div class="tsw-note" style="font-size:14px;margin-top:36px;padding-top:14px;border-top:2px solid var(--input-border)"><b>TOTAL NILAI BONUS = Rp ' + rn(K.grand) + '</b></div></div>';
+      + '<div class="tsw-note" style="font-size:14px;margin-top:36px;padding-top:14px;border-top:2px solid var(--input-border)"><b>TOTAL NILAI BONUS = Rp ' + (N(K.grand) ? rn(K.grand) : '....................') + '</b></div></div>';
   }
   async function bonExportExcel(){
     if (typeof ExcelJS === 'undefined') return alert('Library Excel belum termuat (perlu internet). Muat ulang halaman lalu coba lagi.');
@@ -3845,7 +3845,7 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
         r += 1;
       });
       r += 1;
-      ws.getCell(r, 1).value = 'TOTAL NILAI BONUS = Rp ' + rn(K.grand); ws.getCell(r, 1).font = { name: 'Arial', size: 12, bold: true };
+      ws.getCell(r, 1).value = 'TOTAL NILAI BONUS = Rp ' + (N(K.grand) ? rn(K.grand) : '....................'); ws.getCell(r, 1).font = { name: 'Arial', size: 12, bold: true };
       ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 }, printArea: 'A1:I' + r };
       await downloadWorkbook(wb, 'Hitung_Gaji_Bonus_' + tswSales + '_' + (filters.month ? periode.replace(/[^A-Za-z0-9]+/g, '_') : 'Semua_Bulan') + '.xlsx');
     } catch(e){ console.error(e); alert('Gagal membuat Excel: ' + (e.message || e)); }
