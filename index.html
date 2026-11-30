@@ -1803,6 +1803,7 @@ self.onmessage = function(e){
     const byProd = new Map();
     let qty = 0, sales = 0, hpp = 0, profit = 0, fitriQty = 0, fitriSales = 0, rupaQty = 0, rupaSales = 0;
     const salesQty = {}; SO.forEach(s => salesQty[s] = 0);
+    const unitQty = {};   /* qty per satuan (PCS, KRT, ...) supaya satuan berbeda tidak dijumlahkan jadi satu angka */
     const fakturSet = new Set();
     data.forEach(x => {
       const produk = String(g(x,'Produk','produk') ?? '').trim();
@@ -1812,11 +1813,14 @@ self.onmessage = function(e){
       const sat = String(g(x,'Satuan','satuan') ?? '').trim(), nf = String(g(x,'No. Faktur','faktur') ?? '').trim();
       const hLine = j * hb, rp0 = t - hLine;
       qty += j; sales += t; hpp += hLine; profit += rp0;
+      const uk = sat.toUpperCase(); unitQty[uk] = (unitQty[uk] || 0) + j;
       if (isFitriProduct(produk)) { fitriQty += j; fitriSales += t; } else { rupaQty += j; rupaSales += t; }
       if (SO.includes(salesName)) salesQty[salesName] = (salesQty[salesName] || 0) + j;
       if (nf) fakturSet.add(nf);
       let st = byProd.get(produk);
-      if (!st){ st = { qq:0, v:0, h:0, sat:'', bmin:Infinity, bmax:-Infinity, jmin:Infinity, jmax:-Infinity, qBySales:{}, hbLog:[] }; byProd.set(produk, st); }
+      if (!st){ st = { qq:0, v:0, h:0, sat:'', bmin:Infinity, bmax:-Infinity, jmin:Infinity, jmax:-Infinity, qBySales:{}, hbLog:[], uq:{}, sq:{} }; byProd.set(produk, st); }
+      st.uq[uk] = (st.uq[uk] || 0) + j;
+      if (SO.includes(salesName)){ const m = st.sq[salesName] || (st.sq[salesName] = {}); m[uk] = (m[uk] || 0) + j; }
       st.qq += j; st.v += t; st.h += hLine;
       if (sat && !st.sat) st.sat = sat;
       if (!isNaN(hb)) { if (hb < st.bmin) st.bmin = hb; if (hb > st.bmax) st.bmax = hb; }
@@ -1833,7 +1837,7 @@ self.onmessage = function(e){
       if (st.jmin === Infinity) { st.jmin = 0; st.jmax = 0; }
       const pr = st.v - st.h;
       const mg = st.v ? Math.round(pr / st.v * 10000) / 100 : 0;
-      s1.push([p, ...SO2.map(s => st.qBySales[s] || 0), st.qq, st.sat, range(st.bmin,st.bmax), range(st.jmin,st.jmax), st.h, st.v, pr, mg]);
+      s1.push([p, ...SO2.map(s => st.qBySales[s] || 0), st.qq, st.sat, range(st.bmin,st.bmax), range(st.jmin,st.jmax), st.h, st.v, pr, mg, { u: st.uq, s: st.sq }]);
       s3.push([p, st.qq, st.v, st.h, range(st.jmin,st.jmax), range(st.bmin,st.bmax), pr]);
       s5.push([p, st.qq, st.sat, st.v, st.h, pr, st.v ? (pr/st.v*100) : 0]);
       let hbChange = null;
@@ -1849,7 +1853,7 @@ self.onmessage = function(e){
     s1.sort(byName);
     s3.sort(byName);
     s5.sort(byName);
-    R = { s1, s3, s5, s9, qty, sales, hpp, profit, SO2, faktur, fitriQty, fitriSales, rupaQty, rupaSales };
+    R = { s1, s3, s5, s9, qty, unitQty, sales, hpp, profit, SO2, faktur, fitriQty, fitriSales, rupaQty, rupaSales };
     rekapPage = { s1:0, s3:0, s6:0, s9:0, s14:0 };
   }
   function filterSignature(){ return JSON.stringify(filters); }
@@ -1878,7 +1882,7 @@ self.onmessage = function(e){
       '</tbody><tfoot><tr>' + total.map(x => '<td class="num">' + escHtml(x) + '</td>').join('') + '</tr></tfoot></table></div>';
   }
   /* ===== EXPORT EXCEL RAPI & SIAP PRINT (ExcelJS) ===== */
-  const XL_FMT = { n:'#,##0', nt:'#,##0', rp:'"Rp" #,##0;[Red]-"Rp" #,##0', pct:'0.00"%"', d:'dd/mm/yyyy' };
+  const XL_FMT = { q:'#,##0', n:'#,##0', nt:'#,##0', rp:'"Rp" #,##0;[Red]-"Rp" #,##0', pct:'0.00"%"', d:'dd/mm/yyyy' };
   function exportInfoLine(){
     const p = [];
     p.push(filters.month ? 'Bulan: ' + monthLabel(filters.month) : 'Semua bulan');
@@ -1893,15 +1897,15 @@ self.onmessage = function(e){
   }
   function xlDate(v){ const d = toDate(v); return d && !isNaN(d.getTime()) ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : null; }
   function addStyledSheet(wb, sp){
-    const nc = sp.head.length, HR = sp.head2 ? 5 : 4;
+    const nc = sp.head.length, X = sp.lead ? 1 : 0, Y = sp.lead ? 3 : 0, HR = (sp.head2 ? 5 : 4) + Y;   /* sp.lead: kolom A kosong + 3 baris kosong di atas */
     const ws = wb.addWorksheet(sp.name.slice(0,31), { views:[{ state:'frozen', ySplit:HR }] });
     const border = { top:{style:'thin',color:{argb:'FFC5CFDC'}}, left:{style:'thin',color:{argb:'FFC5CFDC'}}, bottom:{style:'thin',color:{argb:'FFC5CFDC'}}, right:{style:'thin',color:{argb:'FFC5CFDC'}} };
     const rt = !!sp.rightTitle && nc > 2;
-    ws.mergeCells(1,1,1, rt ? nc-1 : nc); const t1 = ws.getCell(1,1); t1.value = sp.title; t1.font = { name:'Arial', size:14, bold:true, color:{argb: sp.titleColor || 'FF1F4E78'} }; t1.alignment = { vertical:'middle' };
-    if (rt){ const tr = ws.getCell(1,nc); tr.value = sp.rightTitle; tr.font = { name:'Arial', size:14, bold:true, color:{argb: sp.titleColor || 'FF1F4E78'} }; tr.alignment = { horizontal:'center', vertical:'middle' }; }
-    ws.mergeCells(2,1,2,nc); const t2 = ws.getCell(2,1); t2.value = sp.info || exportInfoLine(); t2.font = { name:'Arial', size:9, color:{argb:'FF475569'} }; t2.alignment = { vertical:'middle', wrapText:true }; ws.getRow(2).height = 28;
-    ws.mergeCells(3,1,3,nc); const t3 = ws.getCell(3,1); if (!sp.noPrint){ t3.value = 'Dicetak: ' + new Date().toLocaleString('id-ID'); t3.font = { name:'Arial', size:9, italic:true, color:{argb:'FF64748B'} }; }
-    ws.getRow(1).height = 24;
+    ws.mergeCells(1+Y,1+X,1+Y, (rt ? nc-1 : nc) + X); const t1 = ws.getCell(1+Y,1+X); t1.value = sp.title; t1.font = { name:'Arial', size:14, bold:true, color:{argb: sp.titleColor || 'FF1F4E78'} }; t1.alignment = { vertical:'middle' };
+    if (rt){ const tr = ws.getCell(1+Y,nc+X); tr.value = sp.rightTitle; tr.font = { name:'Arial', size:14, bold:true, color:{argb: sp.titleColor || 'FF1F4E78'} }; tr.alignment = { horizontal:'center', vertical:'middle' }; }
+    ws.mergeCells(2+Y,1+X,2+Y,nc+X); const t2 = ws.getCell(2+Y,1+X); t2.value = sp.info || exportInfoLine(); t2.font = { name:'Arial', size:9, color:{argb:'FF475569'} }; t2.alignment = { vertical:'middle', wrapText:true }; ws.getRow(2+Y).height = 28;
+    ws.mergeCells(3+Y,1+X,3+Y,nc+X); const t3 = ws.getCell(3+Y,1+X); if (!sp.noPrint){ t3.value = 'Dicetak: ' + new Date().toLocaleString('id-ID'); t3.font = { name:'Arial', size:9, italic:true, color:{argb:'FF64748B'} }; }
+    ws.getRow(1+Y).height = 24;
     // lebar kolom
     const widths = sp.head.map((h,c) => {
       let w = Math.min(String(h).length, 16) + 3;
@@ -1919,7 +1923,7 @@ self.onmessage = function(e){
       const cap = (sp.types[c] === 'w') ? 34 : (sp.types[c] === 't' || sp.types[c] === 'tr') ? 40 : 22;
       return Math.max(6, Math.min(cap, w));
     });
-    ws.columns = widths.map(w => ({ width: w }));
+    ws.columns = (X ? [{ width: 3 }] : []).concat(widths.map(w => ({ width: w })));
     // header
     const hr = ws.getRow(HR); hr.height = 30;
     const styleH = cell => {
@@ -1943,7 +1947,7 @@ self.onmessage = function(e){
         }
       }
     } else {
-      sp.head.forEach((h,c) => { const cell = hr.getCell(c+1); cell.value = h; styleH(cell); });
+      sp.head.forEach((h,c) => { const cell = hr.getCell(c+1+X); cell.value = h; styleH(cell); });
     }
     // isi
     sp.rows.forEach((rowArr, i) => {
@@ -1951,15 +1955,16 @@ self.onmessage = function(e){
       const zebra = i % 2 === 1;
       for (let c = 0; c < nc; c++){
         const ty = sp.types[c]; let v = rowArr[c];
-        const cell = row.getCell(c+1);
-        if (ty === 'n' || ty === 'rp' || ty === 'pct') v = (v === '' || v == null) ? null : Number(v);
+        const cell = row.getCell(c+1+X);
+        if (ty === 'q') v = (v === '' || v == null) ? null : (isNaN(Number(v)) ? v : Number(v));
+        else if (ty === 'n' || ty === 'rp' || ty === 'pct') v = (v === '' || v == null) ? null : Number(v);
         else if (ty === 'd') v = xlDate(v);
         cell.value = v === '' ? null : v;
         if (XL_FMT[ty]) cell.numFmt = XL_FMT[ty];
         cell.font = { name:'Arial', size:9 };
         cell.border = border;
         if (zebra) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFF4F7FB'} };
-        cell.alignment = { vertical:'middle', horizontal: (ty==='n'||ty==='rp'||ty==='pct'||ty==='tr'||ty==='nt') ? 'right' : (ty==='c'||ty==='d') ? 'center' : 'left', wrapText: ty === 'w' };
+        cell.alignment = { vertical:'middle', horizontal: (ty==='n'||ty==='q'||ty==='rp'||ty==='pct'||ty==='tr'||ty==='nt') ? 'right' : (ty==='c'||ty==='d') ? 'center' : 'left', wrapText: ty === 'w' };
       }
     });
     // total
@@ -1968,7 +1973,7 @@ self.onmessage = function(e){
       const row = ws.getRow(last + 1); last++;
       for (let c = 0; c < nc; c++){
         const ty = sp.types[c]; let v = sp.total[c];
-        const cell = row.getCell(c+1);
+        const cell = row.getCell(c+1+X);
         if (typeof v === 'number' && XL_FMT[ty]) cell.numFmt = XL_FMT[ty];
         cell.value = (v === '' || v == null) ? null : v;
         cell.font = { name:'Arial', size:10, bold:true };
@@ -1977,7 +1982,7 @@ self.onmessage = function(e){
         cell.alignment = { vertical:'middle', horizontal: (typeof v === 'number' || ty==='rp'||ty==='n'||ty==='pct') ? 'right' : 'left' };
       }
     }
-    if (sp.rows.length && !sp.head2) ws.autoFilter = { from:{row:HR,column:1}, to:{row:HR + sp.rows.length,column:nc} };
+    if (sp.rows.length && !sp.head2 && !sp.lead) ws.autoFilter = { from:{row:HR,column:1}, to:{row:HR + sp.rows.length,column:nc} };
     ws.pageSetup = { paperSize:9, orientation: (nc > 7 && !sp.portrait) ? 'landscape' : 'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0, horizontalCentered:true, margins:{ left:0.4, right:0.4, top:0.6, bottom:0.65, header:0.3, footer:0.3 }, printTitlesRow: (sp.head2 ? (HR-1) : HR) + ':' + HR };
     ws.headerFooter = { oddFooter: '&L&8Rekap Penjualan&C&8Halaman &P dari &N&R&8&D' };
     return ws;
@@ -1994,7 +1999,7 @@ self.onmessage = function(e){
     if (tab === 's1'){
       const full = !!(opts && opts.full), l1 = s1Sorted(full), T1 = s1Totals(l1);
       const stripRp = v => String(v == null ? '' : v).replace(/Rp\s*/g, '');
-      const rows = l1.map(x => { const row = [x[0]]; for (let i = 1; i <= n; i++) row.push(x[i]); row.push(x[n+1],x[n+2],stripRp(x[n+3]),stripRp(x[n+4]),x[n+5],x[n+6],x[n+7],x[n+8]); return row; });
+      const rows = l1.map(x => { const cc = s1Cells(x, n), row = [x[0], ...cc.per]; row.push(cc.qty, cc.sat, stripRp(x[n+3]),stripRp(x[n+4]),x[n+5],x[n+6],x[n+7]); return row; });
       const infoParts = [];
       infoParts.push(exportInfoLine());
       if (!full){
@@ -2003,10 +2008,10 @@ self.onmessage = function(e){
         if (s1Sub) infoParts.push('Sub Kategori: ' + rupaSubLabel(s1Sub));
         infoParts.push('Pilihan produk: ' + (s1Sel.size ? s1Sel.size + ' produk' : 'Semua'));
       }
-      const title = s1Sub ? ('Rekap Penjualan per Produk — ' + rupaSubLabel(s1Sub)) : 'Rekap Penjualan per Produk';
+      const title = 'Rekap Penjualan per Produk — ' + [s1Sub ? rupaSubLabel(s1Sub) : '', filters.sales || 'ALL Sales'].filter(Boolean).join(' ');
       const tag = [s1CatLabel(), s1Sub ? rupaSubLabel(s1Sub) : ''].filter(Boolean).join('_').replace(/[^A-Za-z0-9]+/g, '_') || 'Semua';
       /* Angka tanpa "Rp"; judul & info menampilkan Sub Kategori bila dipilih */
-      return { name:'Produk', title, info: infoParts.filter(Boolean).join('  |  '), fileName: 'Rekap_Produk_' + tag + '.xlsx', head:['PRODUK',...SO2,'TOTAL QTY','SATUAN','HARGA BELI','HARGA JUAL','HPP','NOMINAL PENJUALAN','PROFIT','MARGIN %'], types:['t',...SO2.map(()=>'n'),'n','c','tr','tr','n','n','n','pct'], rows, total:['TOTAL',...T1.per,T1.qty,'','','',T1.hpp,T1.sales,T1.profit,T1.margin] };
+      return { name:'Produk', lead:true, title, info: infoParts.filter(Boolean).join('  |  '), fileName: 'Rekap_Produk_' + tag + '.xlsx', head:['PRODUK',...SO2,'TOTAL QTY','SATUAN','HARGA BELI','HARGA JUAL','HPP','NOMINAL PENJUALAN','PROFIT'], types:['t',...SO2.map(()=>'q'),'q','c','tr','tr','n','n','n'], rows, total:['TOTAL',...T1.per,T1.qty,'','','',T1.hpp,T1.sales,T1.profit] };
     }
     if (tab === 's3'){
       const full = !!(opts && opts.full), l3 = s3Sorted(full), T3 = s3Totals(l3);
@@ -2019,12 +2024,13 @@ self.onmessage = function(e){
       });
       /* Angka tanpa awalan Rp; Disc & HARGA JUAL (DISC) dikosongkan bila disc = 0 */
       const subOn = !!(s6Sub && !(opts && opts.full));
-      let tQty = r.qty, tSales = r.sales, tProfit = r.profit;
+      let tQty = r.qty, tSales = r.sales, tProfit = r.profit, tUnits = r.unitQty || {};
       if (subOn){
-        tQty = 0; tSales = 0; tProfit = 0;
-        buildFakturRows(false).forEach(rw => { if (!rw.isBatal && !rw.lineBatal) tQty += N(rw.x.Jumlah); if (rw.isFirst){ tSales += rw.nominal; tProfit += rw.profit; } });
+        tQty = 0; tSales = 0; tProfit = 0; tUnits = {};
+        buildFakturRows(false).forEach(rw => { if (!rw.isBatal && !rw.lineBatal){ tQty += N(rw.x.Jumlah); const u = String(rw.x.Satuan || '').trim().toUpperCase(); tUnits[u] = (tUnits[u] || 0) + N(rw.x.Jumlah); } if (rw.isFirst){ tSales += rw.nominal; tProfit += rw.profit; } });
       }
-      return { name:'Faktur', title: subOn ? ('Rekap per Faktur — ' + rupaSubLabel(s6Sub)) : 'Rekap per Faktur', head:['NO','TANGGAL','NO. FAKTUR','SALES','PRODUK','QTY','SATUAN','HARGA BELI','HARGA JUAL','DISC','HARGA JUAL (DISC)','TOTAL','NOMINAL FAKTUR','PROFIT PER FAKTUR','PEMBAYARAN','CUSTOMER'], types:['c','d','t','t','t','n','c','n','n','n','n','n','n','n','t','t'], rows, total:['TOTAL','','','','',tQty,'','','','','',tSales,tSales,tProfit,'',''] };
+      tQty = qtyTotalText(tUnits, tQty);   /* satuan berbeda tidak dijumlahkan */
+      return { name:'Faktur', lead:true, title: subOn ? ('Rekap per Faktur — ' + rupaSubLabel(s6Sub)) : 'Rekap per Faktur', head:['NO','TANGGAL','NO. FAKTUR','SALES','PRODUK','QTY','SATUAN','HARGA BELI','HARGA JUAL','DISC','HARGA JUAL (DISC)','TOTAL','NOMINAL FAKTUR','PROFIT PER FAKTUR','PEMBAYARAN','CUSTOMER'], types:['c','d','t','t','t','n','c','n','n','n','n','n','n','n','t','t'], rows, total:['TOTAL','','','','',tQty,'','','','','',tSales,tSales,tProfit,'',''] };
     }
     if (tab === 's9'){
       const l9 = s9List(!!(opts && opts.full)), sub9 = !!(s9Sub && !(opts && opts.full));
@@ -2664,10 +2670,25 @@ self.onmessage = function(e){
     else if (s1Sort === 'qty') a.sort((x,y) => (y[n+1]||0) - (x[n+1]||0));
     return a;
   }
+  /* Qty bila satuannya berbeda: tampil per satuan, mis. "6 PCS + 1 KRT" (tidak dijumlahkan) */
+  function unitKeys(m){ return Object.keys(m || {}).filter(k => m[k]).sort((a,b) => Math.abs(m[b]) - Math.abs(m[a])); }
+  function unitStr(m){ return unitKeys(m).map(k => m[k] + (k ? ' ' + k : '')).join(' + '); }
+  function qtyTotalText(m, fallback){ return unitKeys(m).length > 1 ? unitStr(m) : fallback; }
+  function s1Cells(x, n){
+    const SO2 = R.SO2 || SO, info = x[n+9], keys = info ? unitKeys(info.u) : [];
+    if (keys.length <= 1) return { per: x.slice(1, n+1), qty: x[n+1], sat: x[n+2] };
+    return { per: SO2.map(sl => (info.s[sl] && unitKeys(info.s[sl]).length) ? unitStr(info.s[sl]) : 0), qty: unitStr(info.u), sat: keys.join(' / ') };
+  }
   function s1Totals(list){
     const n = (R.SO2 || SO).length;
     const sum = i => list.reduce((a,x) => a + (x[i]||0), 0);
     const sales = sum(n+6), profit = sum(n+7);
+    if (list.some(x => x[n+9] && unitKeys(x[n+9].u).length > 1)){   /* ada produk dengan satuan campur: total per satuan */
+      const add = (m, o) => { Object.keys(o || {}).forEach(k => { m[k] = (m[k] || 0) + o[k]; }); };
+      const tot = {}, per = (R.SO2 || SO).map(() => ({}));
+      list.forEach(x => { const info = x[n+9]; if (!info) return; add(tot, info.u); (R.SO2 || SO).forEach((sl, i) => add(per[i], info.s[sl])); });
+      return { per: per.map(m => unitStr(m) || 0), qty: unitStr(tot), hpp: sum(n+5), sales, profit, margin: sales ? Math.round(profit / sales * 10000) / 100 : 0 };
+    }
     return { per: (R.SO2 || SO).map((_,i) => sum(1+i)), qty: sum(n+1), hpp: sum(n+5), sales, profit, margin: sales ? Math.round(profit / sales * 10000) / 100 : 0 };
   }
   function s1TableHtml(){
@@ -2676,7 +2697,7 @@ self.onmessage = function(e){
     const h = ['PRODUK', ...SO2, 'TOTAL QTY','SATUAN','HARGA BELI','HARGA JUAL','HPP','NOMINAL PENJUALAN','PROFIT','MARGIN %'];
     const nr = v => Math.round(N(v)).toLocaleString('id-ID'), noRp = v => String(v == null ? '' : v).replace(/Rp\s?/g, '');
     const pct = v => (v == null || v === '' || isNaN(N(v))) ? '' : (Math.round(N(v) * 100) / 100).toLocaleString('id-ID') + ' %';
-    const d = sliceRekap('s1', list).map(x => { const row = [x[0]]; for (let i = 1; i <= n; i++) row.push(x[i]); row.push(x[n+1],x[n+2],noRp(x[n+3]),noRp(x[n+4]),nr(x[n+5]),nr(x[n+6]),nr(x[n+7]),pct(x[n+8])); return row; });
+    const d = sliceRekap('s1', list).map(x => { const cc = s1Cells(x, n), row = [x[0], ...cc.per]; row.push(cc.qty, cc.sat, noRp(x[n+3]),noRp(x[n+4]),nr(x[n+5]),nr(x[n+6]),nr(x[n+7]),pct(x[n+8])); return row; });
     const numCols = [n+3, n+4, n+5, n+6, n+7, n+8];
     return rekapPagerHtml('s1', list.length) + tbl(h, d, ['TOTAL', ...T.per, T.qty, '', '', '', nr(T.hpp), nr(T.sales), nr(T.profit), pct(T.margin)], numCols);
   }
@@ -4847,11 +4868,12 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
       body += '<tr>' + cells + '</tr>';
     });
     /* Baris TOTAL: tetap pakai awalan Rp */
-    let fQty = R.qty || 0, fSales = R.sales, fProfit = R.profit;
+    let fQty = R.qty || 0, fSales = R.sales, fProfit = R.profit, fUnits = R.unitQty || {};
     if (s6Sub){   /* total mengikuti baris yang tampil (sub kategori terpilih, tanpa faktur/item batal) */
-      fQty = 0; fSales = 0; fProfit = 0;
-      allRows.forEach(rw => { if (!rw.isBatal && !rw.lineBatal) fQty += N(rw.x.Jumlah); if (rw.isFirst){ fSales += rw.nominal; fProfit += rw.profit; } });
+      fQty = 0; fSales = 0; fProfit = 0; fUnits = {};
+      allRows.forEach(rw => { if (!rw.isBatal && !rw.lineBatal){ fQty += N(rw.x.Jumlah); const u = String(rw.x.Satuan || '').trim().toUpperCase(); fUnits[u] = (fUnits[u] || 0) + N(rw.x.Jumlah); } if (rw.isFirst){ fSales += rw.nominal; fProfit += rw.profit; } });
     }
+    fQty = qtyTotalText(fUnits, fQty);   /* satuan berbeda (PCS & KRT) tidak dijumlahkan */
     const foot = '<tr><td class="num">TOTAL</td><td></td><td></td><td></td><td></td><td class="num">' + fQty + '</td><td></td><td></td><td></td><td></td><td></td><td class="num">' + rp(fSales) + '</td><td class="num">' + rp(fSales) + '</td><td class="num">' + rp(fProfit) + '</td><td></td><td></td></tr>';
     if (!totalLines) return '<div class="tablebox"><table><thead><tr>' + head.map(h => '<th>'+h+'</th>').join('') + '</tr></thead><tbody><tr><td colspan="16" style="text-align:center;padding:28px;color:#64748b">Belum ada data.</td></tr></tbody></table></div>';
     return rekapPagerHtml('s6', totalLines) + '<div class="tablebox"><table><thead><tr>' + head.map(h => '<th>'+h+'</th>').join('') + '</tr></thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
