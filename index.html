@@ -1897,7 +1897,7 @@ self.onmessage = function(e){
   }
   function xlDate(v){ const d = toDate(v); return d && !isNaN(d.getTime()) ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : null; }
   function addStyledSheet(wb, sp){
-    const nc = sp.head.length, X = sp.lead ? 1 : 0, Y = sp.lead ? 3 : 0, HR = (sp.head2 ? 5 : 4) + Y;   /* sp.lead: kolom A kosong + 3 baris kosong di atas */
+    const nc = sp.head.length, X = sp.lead ? 1 : 0, Y = sp.lead ? (sp.leadRows || 3) : 0, HR = (sp.head2 ? 5 : 4) + Y;   /* sp.lead: kolom A kosong + 3 baris kosong di atas */
     const ws = wb.addWorksheet(sp.name.slice(0,31), { views:[{ state:'frozen', ySplit:HR }] });
     const border = { top:{style:'thin',color:{argb:'FFC5CFDC'}}, left:{style:'thin',color:{argb:'FFC5CFDC'}}, bottom:{style:'thin',color:{argb:'FFC5CFDC'}}, right:{style:'thin',color:{argb:'FFC5CFDC'}} };
     const rt = !!sp.rightTitle && nc > 2;
@@ -1908,7 +1908,8 @@ self.onmessage = function(e){
     ws.getRow(1+Y).height = 24;
     // lebar kolom
     const widths = sp.head.map((h,c) => {
-      let w = Math.min(String(h).length, 16) + 3;
+      let w = Math.min(String(h).length, sp.bodySize ? 9 : 16) + 3;
+      if (sp.bodySize && sp.types[c] === 'n' && sp.total) w = Math.max(w, N(sp.total[c]).toLocaleString('id-ID').length + 2);   /* angka TOTAL tidak jadi ### */
       const lim = Math.min(sp.rows.length, 1500);
       for (let i = 0; i < lim; i++){
         const v = sp.rows[i][c]; if (v === '' || v == null) continue;
@@ -1921,9 +1922,10 @@ self.onmessage = function(e){
         if (len + 2 > w) w = len + 2;
       }
       const cap = (sp.types[c] === 'w') ? 34 : (sp.types[c] === 't' || sp.types[c] === 'tr') ? 40 : 22;
-      return Math.max(6, Math.min(cap, w));
+      w = Math.max(6, Math.min(cap, w));
+      return sp.bodySize ? Math.ceil(w * (c === 0 ? 1.4 : 1.2)) : w;   /* huruf lebih besar: kolom ikut dilebarkan agar tidak terpotong */
     });
-    ws.columns = (X ? [{ width: 3 }] : []).concat(widths.map(w => ({ width: w })));
+    ws.columns = (X ? [{ width: sp.leadWidth || 3 }] : []).concat(widths.map(w => ({ width: w })));
     // header
     const hr = ws.getRow(HR); hr.height = 30;
     const styleH = cell => {
@@ -1953,6 +1955,7 @@ self.onmessage = function(e){
     sp.rows.forEach((rowArr, i) => {
       const row = ws.getRow(HR + 1 + i);
       const zebra = i % 2 === 1;
+      if (sp.bodySize) row.height = 18;
       for (let c = 0; c < nc; c++){
         const ty = sp.types[c]; let v = rowArr[c];
         const cell = row.getCell(c+1+X);
@@ -1961,7 +1964,7 @@ self.onmessage = function(e){
         else if (ty === 'd') v = xlDate(v);
         cell.value = v === '' ? null : v;
         if (XL_FMT[ty]) cell.numFmt = XL_FMT[ty];
-        cell.font = { name:'Arial', size:9 };
+        cell.font = { name:'Arial', size: sp.bodySize || 9 };
         cell.border = border;
         if (zebra) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFF4F7FB'} };
         cell.alignment = { vertical:'middle', horizontal: (ty==='n'||ty==='q'||ty==='rp'||ty==='pct'||ty==='tr'||ty==='nt') ? 'right' : (ty==='c'||ty==='d') ? 'center' : 'left', wrapText: ty === 'w' };
@@ -1971,6 +1974,7 @@ self.onmessage = function(e){
     let last = HR + sp.rows.length;
     if (sp.total){
       const row = ws.getRow(last + 1); last++;
+      if (sp.bodySize) row.height = 18;
       for (let c = 0; c < nc; c++){
         const ty = sp.types[c]; let v = sp.total[c];
         const cell = row.getCell(c+1+X);
@@ -2051,7 +2055,7 @@ self.onmessage = function(e){
       if (s14Sel.size) tagParts.push(s14Sel.size + '_Produk');
       if (s14Sort !== 'nama') tagParts.push('Urut_' + s14SortLabel());
       const tag = tagParts.map(x => String(x).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '')).filter(Boolean).join('_');
-      return { name:'Rekap per Sales', title:'Rekap Penjualan per Sales', rightTitle: s14SalesLabel(), titleColor:'FF000000', noPrint:true, info: s14ExcelInfo(), fileName:'Rekap_Penjualan_per_Sales_' + tag + '.xlsx',
+      return { name:'Rekap per Sales', lead:true, leadRows:2, leadWidth:6.7, bodySize:11, title:'Rekap Penjualan per Sales' + (s14Sub ? ' Sub Kategori : ' + rupaSubLabel(s14Sub) : ''), rightTitle: s14SalesLabel(), titleColor:'FF000000', noPrint:true, info: s14ExcelInfo(), fileName:'Rekap_Penjualan_per_Sales_' + tag + '.xlsx',
         portrait:true, head:['PRODUK','QTY','SATUAN','H BELI','H JUAL','HPP','NOM PENJUALAN','PROFIT','KET'], types:['t','q','c','nt','nt','n','n','n','t'], rows: xl,
         total: rows.length ? ['TOTAL',T.qText,'','','',T.h,T.v,T.p,''] : null };
     }
@@ -3936,7 +3940,6 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
   function s14ExcelInfo(){      // baris bulan di Excel; filter tambahan hanya dicantumkan bila aktif
     let t = s14PeriodLabel();
     if (s14Cat) t += '  |  Kategori : ' + s14CatLabel();
-    if (s14Sub) t += '  |  Sub Kategori : ' + rupaSubLabel(s14Sub);
     if (s14Sel.size) t += '  |  ' + s14Sel.size + ' produk dipilih';
     if (s14Sort !== 'nama') t += '  |  Urutan : ' + s14SortLabel();
     return t;
