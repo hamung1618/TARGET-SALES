@@ -134,6 +134,7 @@ body.dark .tsw-title{color:#93c5fd}
 .tsw-t td{border:1px solid var(--input-border);padding:4px 5px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--text)}
 .tsw-t td.l{text-align:left}.tsw-t td.c{text-align:center}
 .tsw-t tr.tot td{font-weight:700;background:var(--tfoot-bg)}
+.tsw-t tr.stot td{font-weight:700;font-style:italic;background:var(--tfoot-bg);opacity:.85}
 .tsw-t td.ok{color:#dc2626;font-weight:700}.tsw-t td.no{color:#b91c1c;font-weight:700}
 .tsw-note{margin:12px 0;font-size:12.5px;color:var(--text);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .tsw-note input{width:90px;padding:3px 6px;border:1px solid var(--input-border);border-radius:6px;font-size:12px;background:var(--input-bg,#fff);color:var(--text);text-align:right}
@@ -3312,6 +3313,7 @@ self.onmessage = function(e){
     const note = '<div class="tsw-note"><b>' + (qOkN ? 'TARGET QTY TERCAPAI ' + qOkN + ' ITEM' : 'TIDAK ADA ITEM YG TARGET') + '</b>' + (qOkN ? ' &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <b>BONUS Rp. ' + rn(qBonTot) + '</b>' : '') + '</div>';
     /* 3. Rupa Rupa (dikelompokkan sama seperti di Hitung Gaji &amp; Bonus per Sales) */
     const headR = ['PRODUK','QTY','SATUAN','H BELI','H JUAL','HPP','NOM PENJUALAN','PROFIT','KET'].map(h => '<th>' + h + '</th>').join('');
+const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.reduce((a, o) => a + N(o.hpp), 0), v = g.reduce((a, o) => a + N(o.jual), 0); return '<tr class="stot"><td class="l">TOTAL SUB KATEGORI</td><td>' + rn(q) + '</td><td></td><td></td><td></td><td>' + rn(h) + '</td><td>' + rn(v) + '</td><td>' + rn(v - h) + '</td><td></td></tr>'; };
     const secR = (S, judul) => {
       const RT = S.RT; let rows = '', first = true;
       S.gl.forEach(g => {
@@ -3319,6 +3321,7 @@ self.onmessage = function(e){
         if (!first) rows += '<tr><td class="sp" colspan="9"></td></tr>';
         first = false;
         g.forEach(o => { rows += '<tr><td class="l">' + escHtml(o.name) + '</td><td>' + rn(o.q) + '</td><td class="l">' + escHtml(o.sat) + '</td><td>' + (o.q ? rn(o.hpp / o.q) : '') + '</td><td>' + (o.q ? rn(o.jual / o.q) : '') + '</td><td>' + rn(o.hpp) + '</td><td>' + rn(o.jual) + '</td><td>' + rn(o.jual - o.hpp) + '</td><td class="l">' + (/khusus/i.test(judul) ? 'belum ada ketentuan' : '') + '</td></tr>'; });
+        rows += subTotHtml(g);
       });
       if (!rows && !N(c[S.k].tq)) return '';
       const tot = '<tr class="tot"><td class="l">TOTAL</td><td>' + rn(RT.q) + '</td><td></td><td></td><td></td><td>' + rn(RT.h) + '</td><td>' + rn(RT.v) + '</td><td>' + rn(RT.v - RT.h) + '</td><td class="c ' + (S.ok ? 'ok' : 'no') + '">' + (N(c[S.k].tq) ? (S.ok ? 'TARGET TERCAPAI' : 'tidak target') : '') + '</td></tr>';
@@ -3385,6 +3388,8 @@ self.onmessage = function(e){
             put(r, 1, o.name); put(r, 2, o.q, { num: 1 }); put(r, 3, o.sat); put(r, 4, o.q ? Math.round(o.hpp / o.q) : null, { num: 1 }); put(r, 5, o.q ? Math.round(o.jual / o.q) : null, { num: 1 });
             put(r, 6, Math.round(o.hpp), { num: 1 }); put(r, 7, Math.round(o.jual), { num: 1 }); put(r, 8, Math.round(o.jual - o.hpp), { num: 1 }); put(r, 9, /khusus/i.test(judul) ? 'belum ada ketentuan' : null); r++;
           });
+          { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.reduce((a, o) => a + N(o.hpp), 0), v = g.reduce((a, o) => a + N(o.jual), 0), fG = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } };
+            [['TOTAL SUB KATEGORI', 1], [q, 2], [null, 3], [null, 4], [null, 5], [h, 6], [v, 7], [v - h, 8], [null, 9]].forEach(([x, i]) => put(r, i, x == null ? null : (typeof x === 'number' ? Math.round(x) : x), { b: 1, fill: fG, num: typeof x === 'number' })); r++; }
         });
         [['TOTAL', 1], [RT.q, 2], [null, 3], [null, 4], [null, 5], [RT.h, 6], [RT.v, 7], [RT.v - RT.h, 8]].forEach(([v, i]) => put(r, i, v == null ? null : (typeof v === 'number' ? Math.round(v) : v), { b: 1, fill: fillY, num: typeof v === 'number' }));
         put(r, 9, N(c[k].tq) ? (S.ok ? 'TARGET TERCAPAI' : 'tidak target') : null, { b: 1, c: 1, fill: fillY, col: kc(S.ok) }); r += 2;
@@ -3755,6 +3760,7 @@ self.onmessage = function(e){
       + '<div style="margin:6px 0"><button type="button" class="bon-nav" style="margin-left:0" onclick="bonAddItem()">+ Tambah baris produk</button></div>';
     const bi = 'width:120px;padding:3px 6px;border:1px solid var(--input-border);border-radius:6px;text-align:right;background:var(--input-bg,#fff);color:var(--text)';
     const head2 = ['PRODUK','QTY','SATUAN','H BELI','H JUAL','HPP','NOM PENJUALAN','PROFIT','KET'].map(h => '<th>' + h + '</th>').join('');
+const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.reduce((a, o) => a + N(o.hpp), 0), v = g.reduce((a, o) => a + N(o.jual), 0); return '<tr class="stot"><td class="l">TOTAL SUB KATEGORI</td><td>' + rn(q) + '</td><td></td><td></td><td></td><td>' + rn(h) + '</td><td>' + rn(v) + '</td><td>' + rn(v - h) + '</td><td></td></tr>'; };
     const secHtml = (S, judul) => {
       const k = S.k, RT = S.RT; let rows = '', first = true;
       S.gl.forEach((g, gi) => {
@@ -3763,6 +3769,7 @@ self.onmessage = function(e){
         g.forEach(o => {
           rows += '<tr' + (o.zero ? ' style="opacity:.6" title="Belum terjual pada periode ini"' : '') + '><td class="l"><button type="button" title="Hapus produk ini dari tabel" style="' + mini + ';color:#b91c1c;margin-right:6px;padding:0 6px" onclick="bonExcl(\'' + k + '\',\'' + encodeURIComponent(o.name).replace(/'/g, '%27') + '\')">×</button>' + escHtml(o.name) + '</td><td>' + rn(o.q) + '</td><td class="l">' + escHtml(o.sat) + '</td><td>' + (o.q ? rn(o.hpp / o.q) : '') + '</td><td>' + (o.q ? rn(o.jual / o.q) : '') + '</td><td>' + rn(o.hpp) + '</td><td>' + rn(o.jual) + '</td><td>' + rn(o.jual - o.hpp) + '</td><td class="l">' + (/khusus/i.test(judul) ? 'belum ada ketentuan' : '') + '</td></tr>';
         });
+        if (g.length) rows += subTotHtml(g);
         rows += '<tr><td class="l" colspan="9" style="background:var(--tfoot-bg)"><span style="font-size:11px;opacity:.8">Produk di baris ini (ketik sebagian nama produk, pisahkan koma) :</span> <input type="text" value="' + escHtml(c[k].groups[gi]) + '" placeholder="mis. MARGARINE FORVITA, JELLYGAR, @SABUN, @NS" style="width:min(460px,70%);font-size:11px;' + tx + '" onchange="bonGroupSet(\'' + k + '\',' + gi + ',this.value)"> <button type="button" style="' + mini + ';color:#b91c1c" onclick="bonDelGroup(\'' + k + '\',' + gi + ')">× hapus</button>' + (g.length ? '' : ' <span style="font-size:11px;opacity:.7">(belum ada produk cocok)</span>') + '</td></tr>';
       });
       const tot = '<tr class="tot"><td class="l">TOTAL</td><td>' + rn(RT.q) + '</td><td></td><td></td><td></td><td>' + rn(RT.h) + '</td><td>' + rn(RT.v) + '</td><td>' + rn(RT.v - RT.h) + '</td><td class="c ' + (S.ok ? 'ok' : 'no') + '">' + (N(c[k].tq) ? (S.ok ? 'TARGET TERCAPAI' : 'tidak target') : '') + '</td></tr>';
@@ -3823,6 +3830,8 @@ self.onmessage = function(e){
             put(r, 1, o.name); put(r, 2, o.q, { num: 1 }); put(r, 3, o.sat); put(r, 4, o.q ? Math.round(o.hpp / o.q) : null, { num: 1 }); put(r, 5, o.q ? Math.round(o.jual / o.q) : null, { num: 1 });
             put(r, 6, Math.round(o.hpp), { num: 1 }); put(r, 7, Math.round(o.jual), { num: 1 }); put(r, 8, Math.round(o.jual - o.hpp), { num: 1 }); put(r, 9, /khusus/i.test(judul) ? 'belum ada ketentuan' : null); r++;
           });
+          { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.reduce((a, o) => a + N(o.hpp), 0), v = g.reduce((a, o) => a + N(o.jual), 0), fG = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } };
+            [['TOTAL SUB KATEGORI', 1], [q, 2], [null, 3], [null, 4], [null, 5], [h, 6], [v, 7], [v - h, 8], [null, 9]].forEach(([x, i]) => put(r, i, x == null ? null : (typeof x === 'number' ? Math.round(x) : x), { b: 1, fill: fG, num: typeof x === 'number' })); r++; }
         });
         [['TOTAL', 1], [RT.q, 2], [null, 3], [null, 4], [null, 5], [RT.h, 6], [RT.v, 7], [RT.v - RT.h, 8]].forEach(([v, i]) => put(r, i, v == null ? null : (typeof v === 'number' ? Math.round(v) : v), { b: 1, fill: fillY, num: typeof v === 'number' }));
         put(r, 9, N(c[k].tq) ? (S.ok ? 'TARGET TERCAPAI' : 'tidak target') : null, { b: 1, c: 1, fill: fillY, col: kc(S.ok) }); r += 2;
