@@ -160,6 +160,9 @@ body.dark .tsw-title{color:#93c5fd}
 .atr-ta{width:100%;box-sizing:border-box;margin-top:4px;padding:6px 8px;border:1px solid var(--input-border);border-radius:6px;font:12.5px Arial;background:var(--input-bg,#fff);color:var(--text);resize:vertical}
 .atr-x{padding:3px 8px;border:1px solid #fca5a5;background:#fee2e2;color:#b42318;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer}
 .atr-x:hover{filter:brightness(.95)}
+.atr-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+.atr-chip{display:inline-flex;align-items:center;gap:4px;margin:1px 4px 1px 0;padding:2px 8px;border-radius:12px;background:#e0ecf8;color:#1f4e79;font-size:12px;line-height:1.5}
+.atr-chx{border:0;background:transparent;color:#b42318;font-weight:700;cursor:pointer;padding:0 2px;font-size:12px}
 .tsw-t.atr-t td{white-space:normal}
 .atr-box{margin-top:6px;padding:10px 14px;border:1px solid var(--input-border);border-radius:8px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 .tsw-t input.bi{width:92px;padding:2px 6px;border:1px solid var(--input-border);border-radius:5px;font-size:12px;text-align:right;background:var(--input-bg,#fff);color:var(--text)}
@@ -3240,7 +3243,7 @@ self.onmessage = function(e){
       { key: 'fitri', title: 'BONUS PRESENTASE PER KARTON FITRI (MINYAK)', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus per Karton (Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[600, 150, 'Bonus presentase per karton'], [1000, 200, 'Bonus presentase per karton'], [1500, 250, 'Bonus presentase per karton'], [2000, 300, 'Bonus presentase per karton']], notes: ['Bonus presentase dihitung per karton sesuai volume penjualan yang dicapai.'] },
       { key: 'mie', title: 'MIE & BIHUN', cols: [{ h: 'Volume Penjualan (Ball, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Ball (Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[1000, 150, 'Insentif per Ball'], [2000, 200, 'Insentif per Ball'], [3000, 300, 'Insentif per Ball']], notes: ['Angka di atas merupakan insentif/bonus per Ball untuk penjualan Mie & Bihun sesuai volume yang dicapai.'] },
       { key: 'sambal', title: 'BONUS PRODUK SAMBEL CABAI GUNUNG BOTOL 600 ML', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Karton(Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[300, 300, 'Insentif per karton'], [500, 400, 'Insentif per karton']], notes: [] },
-      { key: 'rupa', title: 'TARGET NOMINAL PENJUALAN RUPA RUPA Rp. 20 juta', cols: [{ h: 'Sub Kategori produk', t: 'text' }, { h: 'Produk Rupa Rupa Yg Ditentukan', t: 'text' }, { h: 'Total Nominal', t: 'num' }], rows: [['MARGARINE FORVITA', 'MARGARINE FORVITA', null], ['SARI SEDAP', '', null], ['AGAR AGAR', '', null]], notes: [] },
+      { key: 'rupa', title: 'TARGET NOMINAL PENJUALAN RUPA RUPA Rp. 20 juta', cols: [{ h: 'Sub Kategori produk', t: 'text' }, { h: 'Produk Rupa Rupa Yg Ditentukan', t: 'prod' }, { h: 'Total Nominal', t: 'num' }], rows: [['MARGARINE FORVITA', ['MARGARINE FORVITA'], null], ['SARI SEDAP', [], null], ['AGAR AGAR', [], null]], notes: [] },
       { key: 'gaji', title: 'GAJI POKOK BERDASARKAN PENCAPAIAN TARGET', cols: [{ h: 'Pencapaian', t: 'text' }, { h: 'Gaji Pokok (Rp)', t: 'num' }], rows: [['Tidak capai target', 780000], ['Capai satu (1) target', 1040000], ['Capai dua (2) target', 1352000], ['Capai tiga (3) target', 1554000], ['Capai empat (4) target', 1709000]], notes: [] }
     ]
   }; }
@@ -3260,6 +3263,11 @@ self.onmessage = function(e){
     const before = ATURAN_GB.tables.map(T => T.key).join();
     ATURAN_GB.tables = ATURAN_GB.tables.map((T, i) => ({ T, i })).sort((x, y) => (rg(x.T) - rg(y.T)) || (x.i - y.i)).map(x => x.T);
     if (before !== ATURAN_GB.tables.map(T => T.key).join()) ch = true;
+    const Tr = (ATURAN_GB.tables || []).find(T => T.key === 'rupa');
+    if (Tr && Tr.cols[1] && Tr.cols[1].t !== 'prod'){
+      Tr.cols[1].t = 'prod'; ch = true;
+      Tr.rows.forEach(r => { r[1] = Array.isArray(r[1]) ? r[1] : String(r[1] || '').split(',').map(x => x.trim()).filter(Boolean); });
+    }
     const Ts = (ATURAN_GB.tables || []).find(T => T.key === 'sambal');
     if (Ts && Ts.cols[1] && Ts.cols[1].h === 'Bonus / Insentif per Ball (Rp)'){ Ts.cols[1].h = 'Bonus / Insentif per Karton(Rp)'; ch = true; }
     if (ch) localStorage.setItem('aturanGB', JSON.stringify(ATURAN_GB));
@@ -3301,7 +3309,7 @@ self.onmessage = function(e){
   }
   function aturanRp(n){ return (n == null || n === '') ? '-' : Number(n).toLocaleString('id-ID'); }
   function aturanRepaint(){ const b = document.getElementById('s15TargetBox'); if (b && s15Sub === 'aturan') b.innerHTML = aturanHtml(); }
-  function aturanToggleEdit(){ aturanEdit = !aturanEdit; aturanRepaint(); }
+  function aturanToggleEdit(){ aturanEdit = !aturanEdit; aturanRepaint(); if (aturanEdit){ try { Promise.resolve(s18LoadAll()).then(aturanRepaint); } catch(e){} } }
   function aturanSetJudul(v){ ATURAN_GB.judul = v.trim() || 'KEBIJAKAN GAJI & BONUS PENJUALAN'; aturanSave(); }
   function aturanSetTitle(ti, v){ ATURAN_GB.tables[ti].title = v.trim() || 'TABEL'; aturanSave(); }
   function aturanSetHead(ti, ci, v){ ATURAN_GB.tables[ti].cols[ci].h = v.trim() || '-'; aturanSave(); }
@@ -3311,7 +3319,24 @@ self.onmessage = function(e){
     else { T.rows[ri][ci] = v.trim(); aturanSave(); }
   }
   function aturanSetNotes(ti, v){ ATURAN_GB.tables[ti].notes = v.split('\n').map(x => x.trim()).filter(Boolean); aturanSave(); aturanRepaint(); }
-  function aturanAddRow(ti){ const T = ATURAN_GB.tables[ti]; T.rows.push(T.cols.map(c => c.t === 'num' ? null : '')); aturanSave(); aturanRepaint(); }
+  function aturanProdList(){ try { return s18Products(); } catch(e){ return []; } }
+  function aturanProdAdd(ti, ri, ci, inp){
+    const v = String(inp.value || '').trim(); inp.value = ''; if (!v) return;
+    const list = aturanProdList(), hit = list.find(x => x.toLowerCase() === v.toLowerCase());
+    if (list.length && !hit){ alert('Produk "' + v + '" tidak ada di daftar produk. Pilih dari daftar yang muncul.'); return; }
+    const nm = hit || v, cell = ATURAN_GB.tables[ti].rows[ri];
+    if (!Array.isArray(cell[ci])) cell[ci] = [];
+    if (!cell[ci].some(x => String(x).toLowerCase() === nm.toLowerCase())) cell[ci].push(nm);
+    aturanSave(); aturanRepaint();
+  }
+  function aturanProdDel(ti, ri, ci, k){ const c = ATURAN_GB.tables[ti].rows[ri][ci]; if (Array.isArray(c)) c.splice(k, 1); aturanSave(); aturanRepaint(); }
+  function aturanProdCell(ti, ri, ci, arr, ed){
+    const E = escHtml, a = Array.isArray(arr) ? arr : [];
+    const chips = a.map((nm, k) => '<span class="atr-chip">' + E(nm) + (ed ? '<button type="button" class="atr-chx" title="Hapus produk" onclick="aturanProdDel(' + ti + ',' + ri + ',' + ci + ',' + k + ')">✕</button>' : '') + '</span>').join('');
+    if (!ed) return chips || '-';
+    return (chips ? '<div class="atr-chips">' + chips + '</div>' : '') + '<input class="atr-in" list="atrProdList" placeholder="+ pilih / ketik produk lalu Enter" onchange="aturanProdAdd(' + ti + ',' + ri + ',' + ci + ',this)">';
+  }
+  function aturanAddRow(ti){ const T = ATURAN_GB.tables[ti]; T.rows.push(T.cols.map(c => c.t === 'num' ? null : (c.t === 'prod' ? [] : ''))); aturanSave(); aturanRepaint(); }
   function aturanDelRow(ti, ri){ const T = ATURAN_GB.tables[ti]; if (!confirm('Hapus baris ' + (ri + 1) + ' dari tabel "' + T.title + '"?')) return; T.rows.splice(ri, 1); aturanSave(); aturanRepaint(); }
   function aturanAddTable(){
     const nm = prompt('Nama tabel bonus baru (contoh: BONUS SAMBAL REFFIL 600 ML):', 'BONUS BARU');
@@ -3328,6 +3353,7 @@ self.onmessage = function(e){
       const head = '<thead><tr><th style="width:44px">No</th>' + T.cols.map((c, ci) => '<th>' + (ed ? '<input class="atr-in hd" value="' + E(c.h) + '" onchange="aturanSetHead(' + ti + ',' + ci + ',this.value)">' : E(c.h)) + '</th>').join('') + (ed ? '<th style="width:40px"></th>' : '') + '</tr></thead>';
       const body = '<tbody>' + (T.rows.length ? T.rows.map((r, ri) => '<tr><td class="c">' + (ri + 1) + '</td>' + T.cols.map((c, ci) => {
         const num = c.t === 'num';
+        if (c.t === 'prod') return '<td class="l">' + aturanProdCell(ti, ri, ci, r[ci], ed) + '</td>';
         return ed ? '<td' + (num ? '' : ' class="l"') + '>' + inp(r[ci], 'aturanSetCell(' + ti + ',' + ri + ',' + ci + ',' + (num ? 'this' : 'this.value') + ')', num).replace(/onchange="([^"]*)\(this\.value\)"/, 'onchange="$1"') + '</td>'
                   : '<td' + (num ? '' : ' class="l"') + '>' + (num ? aturanRp(r[ci]) : E(r[ci])) + '</td>';
       }).join('') + (ed ? '<td class="c"><button type="button" class="atr-x" title="Hapus baris" onclick="aturanDelRow(' + ti + ',' + ri + ')">✕</button></td>' : '') + '</tr>').join('') : '<tr><td class="c" colspan="' + (T.cols.length + 1 + (ed ? 1 : 0)) + '" style="color:var(--muted)">Belum ada baris</td></tr>') + '</tbody>';
@@ -3342,7 +3368,7 @@ self.onmessage = function(e){
       + '<button type="button" class="bon-nav" style="margin-left:0" onclick="aturanToggleEdit()">' + (ed ? '✅ Selesai' : '✏️ Ubah') + '</button><button type="button" class="bon-nav" style="margin-left:0" onclick="aturanExportExcel()">💾 Simpan Excel</button></span><span>Aturan Umum Gaji &amp; Bonus</span></div>';
     const edbar = ed ? '<div class="atr-note" style="border-left-color:#16a34a;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b>Mode ubah:</b> klik isian untuk mengganti; perubahan tersimpan otomatis di perangkat ini.<button type="button" class="bon-nav" onclick="aturanAddTable()">+ Tambah Tabel Bonus</button><button type="button" class="bon-nav" onclick="aturanReset()">↺ Reset ke bawaan</button></div>' : '';
     return '<div class="tsw"><div class="tsw-title">' + (ed ? '<input class="atr-in tt" style="text-align:center;max-width:520px" value="' + E(A.judul) + '" onchange="aturanSetJudul(this.value)">' : E(A.judul)) + '</div>'
-      + bar + info + edbar + tbls
+      + bar + info + edbar + (ed ? '<datalist id="atrProdList">' + aturanProdList().map(x => '<option value="' + E(x) + '">').join('') + '</datalist>' : '') + tbls
       + (ed ? '<div style="margin-top:16px"><button type="button" class="bon-nav" style="margin-left:0" onclick="aturanAddTable()">+ Tambah Tabel Bonus</button></div>' : '')
       + '</div>';
   }
@@ -3366,7 +3392,7 @@ self.onmessage = function(e){
         ['No'].concat(T.cols.map(c => c.h)).forEach((h, i) => { const c = hr.getCell(i + 1); c.value = h; c.font = F(true, 10, 'FFFFFFFF'); c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = bd; });
         r++;
         T.rows.forEach((row, ri) => {
-          [ri + 1].concat(T.cols.map((c, ci) => row[ci] === '' ? null : row[ci])).forEach((v, i) => {
+          [ri + 1].concat(T.cols.map((c, ci) => Array.isArray(row[ci]) ? (row[ci].join(', ') || null) : (row[ci] === '' ? null : row[ci]))).forEach((v, i) => {
             const c = ws.getRow(r).getCell(i + 1); c.value = v; c.font = F(false); c.border = bd;
             const num = i > 0 && T.cols[i - 1].t === 'num';
             c.alignment = { vertical: 'middle', wrapText: true, horizontal: i === 0 ? 'center' : (num ? 'right' : 'left') };
