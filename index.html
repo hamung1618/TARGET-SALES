@@ -2752,8 +2752,26 @@ self.onmessage = function(e){
   function s19Fmt(v){ return N(v) > 0 ? N(v).toLocaleString('id-ID', { maximumFractionDigits: 2 }) : '-'; }
   /* level harga yang dipakai = Hrg Jual dengan margin > 0 (level yang margin-nya 0 hanya isian sama dengan harga beli) */
   function s19Levels(it){ const a = it.lv.map(l => (l.h > 0 && l.m > 0) ? l.h : 0); return a.some(x => x > 0) ? a : it.lv.map(l => l.h > 0 ? l.h : 0); }
+  /* Pembanding = SELURUH transaksi (semua bulan & sales), tidak terpengaruh filter di tab lain */
+  let s19Tx = null, s19TxVer = -1, s19TxBusy = false;
+  async function s19LoadTx(){
+    if (s19Tx && s19TxVer === dataVersion) return;
+    let all = [];
+    try { all = (useIDB && db) ? await db.tx.toArray() : (rows || []); } catch(e){ console.warn('s19LoadTx', e); }
+    const m = new Map();
+    all.forEach(x => {
+      const g = (a, b) => (x[a] !== undefined && x[a] !== null) ? x[a] : x[b];
+      const nm = String(g('Produk', 'produk') ?? '').trim(); if (!nm) return;
+      const hb = N(g('Harga Beli', 'hargaBeli')), hj = N(g('Harga Jual', 'hargaJual')) - N(g('Discount', 'discount')), sat = String(g('Satuan', 'satuan') ?? '').trim();
+      let st = m.get(nm); if (!st){ st = [nm, sat, Infinity, -Infinity, Infinity, -Infinity, null]; m.set(nm, st); }
+      if (hb > 0){ if (hb < st[2]) st[2] = hb; if (hb > st[3]) st[3] = hb; }
+      if (hj > 0){ if (hj < st[4]) st[4] = hj; if (hj > st[5]) st[5] = hj; }
+    });
+    m.forEach(st => { if (st[2] === Infinity){ st[2] = 0; st[3] = 0; } if (st[4] === Infinity){ st[4] = 0; st[5] = 0; } });
+    s19Tx = [...m.values()]; s19TxVer = dataVersion;
+  }
   function s19Join(){
-    const tx = new Map(); ((R && R.s9) || []).forEach(x => { const k = s19Norm(x[0]); if (k && !tx.has(k)) tx.set(k, x); });
+    const tx = new Map(); (s19Tx || []).forEach(x => { const k = s19Norm(x[0]); if (k && !tx.has(k)) tx.set(k, x); });
     const used = new Set();
     const rows = (HAU ? HAU.items : []).map(it => {
       const k = s19Norm(it.produk), t = tx.get(k) || null; if (t) used.add(k);
@@ -2804,15 +2822,19 @@ self.onmessage = function(e){
   }
   function renderS19(){
     const panel = document.getElementById('panel_s19'); if (!panel) return;
-    const noTx = !(R && R.s9 && R.s9.length);
+    const noTx = !(s19Tx && s19Tx.length);
     const info = HAU ? ('File: <b>' + escHtml(HAU.file || '-') + '</b> · ' + HAU.items.length + ' produk · diimpor ' + new Date(HAU.at).toLocaleString('id-ID')) : 'Belum ada data. Klik <b>Impor Excel</b> lalu pilih file “Laporan Daftar Harga” (.xls) yang diunduh dari aplikasi utama.';
-    panel.innerHTML = '<div class="s18hint">Daftar harga dari <b>aplikasi utama</b> dibandingkan dengan harga di data transaksi aplikasi ini. <b>Selisih beli</b>: harga beli aplikasi utama di luar rentang harga beli pada transaksi. <b>Selisih jual</b>: harga jual transaksi (setelah diskon) lebih tinggi dari Jual tertinggi atau lebih rendah dari Jual terendah di aplikasi utama. Level Jual dengan margin 0 tidak dihitung. Pembanding memakai data transaksi sesuai filter Bulan/Sales yang aktif (lihat keterangan di bawah).</div>'
+    panel.innerHTML = '<div class="s18hint">Daftar harga dari <b>aplikasi utama</b> dibandingkan dengan harga di data transaksi aplikasi ini. <b>Selisih beli</b>: harga beli aplikasi utama di luar rentang harga beli pada transaksi. <b>Selisih jual</b>: harga jual transaksi (setelah diskon) lebih tinggi dari Jual tertinggi atau lebih rendah dari Jual terendah di aplikasi utama. Level Jual dengan margin 0 tidak dihitung. Pembanding memakai seluruh data transaksi (semua bulan dan semua sales).</div>'
       + '<div class="s18top"><label class="s18chip s18add" style="cursor:pointer;display:inline-block">📥 Impor Excel<input type="file" accept=".xls,.xlsx,.csv" style="display:none" onchange="s19Import(this)"></label>'
       + '<input type="search" id="s19Search" placeholder="🔍 Cari produk / kode..." value="' + escHtml(s19Q) + '" oninput="s19Search(this.value)">'
       + (HAU ? '<button type="button" class="s18chip" onclick="saveExcelTab(\'s19\')">💾 Simpan Excel</button><button type="button" class="s18chip s18reset" onclick="s19Clear()">🗑 Hapus data</button>' : '') + '</div>'
-      + '<div class="s18hint" style="margin-top:0">' + info + (HAU ? '<br>Data transaksi yang dipakai: <b>' + escHtml((filters && filters.month) ? monthLabel(filters.month) : 'Semua bulan') + '</b> · <b>' + escHtml((filters && filters.sales) || 'Semua sales') + '</b> (ubah filter di tab lain, mis. Faktur).' : '') + (noTx && HAU ? '<br><span style="color:#b45309">Data transaksi belum dimuat / kosong, jadi pencocokan belum bisa dilakukan.</span>' : '') + '</div>'
+      + '<div class="s18hint" style="margin-top:0">' + info + (HAU ? '<br>Data transaksi yang dipakai: <b>' + (s19Tx ? s19Tx.length + ' produk' : 'memuat…') + '</b> · semua bulan · semua sales.' : '') + (noTx && HAU ? '<br><span style="color:#b45309">Data transaksi belum dimuat / kosong, jadi pencocokan belum bisa dilakukan.</span>' : '') + '</div>'
       + (HAU ? '<div class="s18chips" id="s19chips"></div><div id="s19body"></div>' : '');
     if (HAU) s19Paint();
+    if (HAU && (!s19Tx || s19TxVer !== dataVersion) && !s19TxBusy){
+      s19TxBusy = true;
+      s19LoadTx().then(() => { s19TxBusy = false; const pn = document.getElementById('panel_s19'); if (pn && pn.style.display !== 'none') renderS19(); }).catch(() => { s19TxBusy = false; });
+    }
   }
   /* Penyimpanan: IndexedDB meta 'hargaAppUtama' (ikut snapshot cloud & backup) + cadangan localStorage */
   async function s19Persist(){
