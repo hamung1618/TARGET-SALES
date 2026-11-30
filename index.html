@@ -3316,13 +3316,23 @@ self.onmessage = function(e){
   function aturanSetCell(ti, ri, ci, v){
     const T = ATURAN_GB.tables[ti];
     if (T.cols[ci].t === 'num'){ const el = (v && v.tagName) ? v : null, d = String(el ? el.value : v).replace(/[^0-9]/g, ''); T.rows[ri][ci] = d === '' ? null : parseInt(d, 10); aturanSave(); if (el) el.value = d === '' ? '' : aturanRp(T.rows[ri][ci]); else aturanRepaint(); }
-    else { T.rows[ri][ci] = v.trim(); aturanSave(); }
+    else { T.rows[ri][ci] = v.trim(); aturanSave(); if (T.key === 'rupa') aturanRepaint(); }
   }
   function aturanSetNotes(ti, v){ ATURAN_GB.tables[ti].notes = v.split('\n').map(x => x.trim()).filter(Boolean); aturanSave(); aturanRepaint(); }
   function aturanProdList(){ try { return s18Products(); } catch(e){ return []; } }
+  /* daftar produk untuk satu baris: dibatasi sesuai Sub Kategori di baris itu (mis. Sari Sedap → hanya produk sub Sari Sedap) */
+  function aturanProdListFor(ti, ri){
+    const all = aturanProdList(), row = (ATURAN_GB.tables[ti] || {}).rows ? ATURAN_GB.tables[ti].rows[ri] : null;
+    const nrm = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const key = row ? nrm(row[0]) : '';
+    const o = key ? RUPA_SUB_OPTS.find(x => x.v && (nrm(x.v) === key || nrm(x.l) === key)) : null;
+    if (!o) return all;
+    const f = all.filter(nm => rupaSubCat(nm) === o.v);
+    return f;
+  }
   function aturanProdAdd(ti, ri, ci, inp){
     const v = String(inp.value || '').trim(); inp.value = ''; if (!v) return;
-    const list = aturanProdList(), hit = list.find(x => x.toLowerCase() === v.toLowerCase());
+    const list = aturanProdListFor(ti, ri), hit = list.find(x => x.toLowerCase() === v.toLowerCase());
     if (list.length && !hit){ alert('Produk "' + v + '" tidak ada di daftar produk. Pilih dari daftar yang muncul.'); return; }
     const nm = hit || v, cell = ATURAN_GB.tables[ti].rows[ri];
     if (!Array.isArray(cell[ci])) cell[ci] = [];
@@ -3334,7 +3344,7 @@ self.onmessage = function(e){
     const E = escHtml, a = Array.isArray(arr) ? arr : [];
     const chips = a.map((nm, k) => '<span class="atr-chip">' + E(nm) + (ed ? '<button type="button" class="atr-chx" title="Hapus produk" onclick="aturanProdDel(' + ti + ',' + ri + ',' + ci + ',' + k + ')">✕</button>' : '') + '</span>').join('');
     if (!ed) return chips || '-';
-    return (chips ? '<div class="atr-chips">' + chips + '</div>' : '') + '<input class="atr-in" list="atrProdList" placeholder="+ pilih / ketik produk lalu Enter" onchange="aturanProdAdd(' + ti + ',' + ri + ',' + ci + ',this)">';
+    return (chips ? '<div class="atr-chips">' + chips + '</div>' : '') + '<datalist id="atrPL_' + ti + '_' + ri + '">' + aturanProdListFor(ti, ri).map(x => '<option value="' + E(x) + '">').join('') + '</datalist><input class="atr-in" list="atrPL_' + ti + '_' + ri + '" placeholder="+ pilih / ketik produk lalu Enter" onchange="aturanProdAdd(' + ti + ',' + ri + ',' + ci + ',this)">';
   }
   function aturanAddRow(ti){ const T = ATURAN_GB.tables[ti]; T.rows.push(T.cols.map(c => c.t === 'num' ? null : (c.t === 'prod' ? [] : ''))); aturanSave(); aturanRepaint(); }
   function aturanDelRow(ti, ri){ const T = ATURAN_GB.tables[ti]; if (!confirm('Hapus baris ' + (ri + 1) + ' dari tabel "' + T.title + '"?')) return; T.rows.splice(ri, 1); aturanSave(); aturanRepaint(); }
@@ -3368,7 +3378,7 @@ self.onmessage = function(e){
       + '<button type="button" class="bon-nav" style="margin-left:0" onclick="aturanToggleEdit()">' + (ed ? '✅ Selesai' : '✏️ Ubah') + '</button><button type="button" class="bon-nav" style="margin-left:0" onclick="aturanExportExcel()">💾 Simpan Excel</button></span><span>Aturan Umum Gaji &amp; Bonus</span></div>';
     const edbar = ed ? '<div class="atr-note" style="border-left-color:#16a34a;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b>Mode ubah:</b> klik isian untuk mengganti; perubahan tersimpan otomatis di perangkat ini.<button type="button" class="bon-nav" onclick="aturanAddTable()">+ Tambah Tabel Bonus</button><button type="button" class="bon-nav" onclick="aturanReset()">↺ Reset ke bawaan</button></div>' : '';
     return '<div class="tsw"><div class="tsw-title">' + (ed ? '<input class="atr-in tt" style="text-align:center;max-width:520px" value="' + E(A.judul) + '" onchange="aturanSetJudul(this.value)">' : E(A.judul)) + '</div>'
-      + bar + info + edbar + (ed ? '<datalist id="atrProdList">' + aturanProdList().map(x => '<option value="' + E(x) + '">').join('') + '</datalist>' : '') + tbls
+      + bar + info + edbar + tbls
       + (ed ? '<div style="margin-top:16px"><button type="button" class="bon-nav" style="margin-left:0" onclick="aturanAddTable()">+ Tambah Tabel Bonus</button></div>' : '')
       + '</div>';
   }
