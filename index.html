@@ -3233,18 +3233,19 @@ self.onmessage = function(e){
 
   /* ===== Sub tab: Aturan Umum Gaji & Bonus — bisa diubah (tombol ✏️ Ubah): tambah/hapus baris, tambah/hapus tabel bonus; tersimpan di perangkat ini ===== */
   function aturanDef(){ return {
-    ver: 3,
+    ver: 4,
     judul: 'KEBIJAKAN GAJI & BONUS SALES',
     tables: [
-      { key: 'target', title: 'TARGET PENJUALAN', cols: [{ h: 'Produk', t: 'text' }, { h: 'Target', t: 'num' }, { h: 'Satuan', t: 'text' }], rows: [['Minyak', 2200, 'Krat'], ['Mie', 2000, 'Ball'], ['Sambal Cabe Gunung Botol 600 ml', 300, 'Karton'], ['Rupa - Rupa', 20000000, 'Rp']], notes: [] },
+      { key: 'target', lbl: 'A', title: 'TARGET PENJUALAN', cols: [{ h: 'Produk', t: 'text' }, { h: 'Target', t: 'num' }, { h: 'Satuan', t: 'text' }], rows: [['Minyak', 2200, 'Krat'], ['Mie', 2000, 'Ball'], ['Sambal Cabe Gunung Botol 600 ml', 300, 'Karton'], ['Rupa - Rupa', 20000000, 'Rp']], notes: [] },
       { key: 'fitri', title: 'BONUS PRESENTASE PER KARTON FITRI (MINYAK)', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus per Karton (Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[600, 150, 'Bonus presentase per karton'], [1000, 200, 'Bonus presentase per karton'], [1500, 250, 'Bonus presentase per karton'], [2000, 300, 'Bonus presentase per karton']], notes: ['Bonus presentase dihitung per karton sesuai volume penjualan yang dicapai.'] },
       { key: 'mie', title: 'MIE & BIHUN', cols: [{ h: 'Volume Penjualan (Ball, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Ball (Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[1000, 150, 'Insentif per Ball'], [2000, 200, 'Insentif per Ball'], [3000, 300, 'Insentif per Ball']], notes: ['Angka di atas merupakan insentif/bonus per Ball untuk penjualan Mie & Bihun sesuai volume yang dicapai.'] },
       { key: 'sambal', title: 'BONUS PRODUK SAMBEL CABAI GUNUNG BOTOL 600 ML', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Karton(Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[300, 300, 'Insentif per karton'], [500, 400, 'Insentif per karton']], notes: [] },
+      { key: 'rupa', title: 'TARGET NOMINAL PENJUALAN RUPA RUPA Rp. 20 juta', cols: [{ h: 'Sub Kategori produk', t: 'text' }, { h: 'Produk Rupa Rupa Yg Ditentukan', t: 'text' }, { h: 'Total Nominal', t: 'num' }], rows: [['MARGARINE FORVITA', 'MARGARINE FORVITA', null], ['SARI SEDAP', '', null], ['AGAR AGAR', '', null]], notes: [] },
       { key: 'gaji', title: 'GAJI POKOK BERDASARKAN PENCAPAIAN TARGET', cols: [{ h: 'Pencapaian', t: 'text' }, { h: 'Gaji Pokok (Rp)', t: 'num' }], rows: [['Tidak capai target', 780000], ['Capai satu (1) target', 1040000], ['Capai dua (2) target', 1352000], ['Capai tiga (3) target', 1554000], ['Capai empat (4) target', 1709000]], notes: [] }
     ]
   }; }
   let ATURAN_GB = aturanDef(), aturanEdit = false;
-  try { const sv = JSON.parse(localStorage.getItem('aturanGB') || 'null'); if (sv && sv.ver === 3 && Array.isArray(sv.tables)) ATURAN_GB = sv; } catch(e){}
+  try { const sv = JSON.parse(localStorage.getItem('aturanGB') || 'null'); if (sv && sv.ver === 4 && Array.isArray(sv.tables)) ATURAN_GB = sv; } catch(e){}
   /* perbaikan satuan Target Penjualan: Minyak=Krat, Mie=Ball, Sambal=Karton (hanya mengganti satuan lama 'Q'/kosong; satuan buatan sendiri tidak diubah) */
   try {
     const Tt = (ATURAN_GB.tables || []).find(T => T.key === 'target'); let ch = false;
@@ -3255,7 +3256,7 @@ self.onmessage = function(e){
       if (nu && r[2] !== nu){ r[2] = nu; ch = true; }
     });
     /* urutan tabel mengikuti daftar Target Penjualan: Minyak, Mie, Sambal, lalu Gaji Pokok */
-    const rk = { target: 0, fitri: 1, mie: 2, sambal: 3, gaji: 4 }, rg = T => (T.key in rk ? rk[T.key] : 9);
+    const rk = { target: 0, fitri: 1, mie: 2, sambal: 3, rupa: 4, gaji: 5 }, rg = T => (T.key in rk ? rk[T.key] : 9);
     const before = ATURAN_GB.tables.map(T => T.key).join();
     ATURAN_GB.tables = ATURAN_GB.tables.map((T, i) => ({ T, i })).sort((x, y) => (rg(x.T) - rg(y.T)) || (x.i - y.i)).map(x => x.T);
     if (before !== ATURAN_GB.tables.map(T => T.key).join()) ch = true;
@@ -3265,6 +3266,7 @@ self.onmessage = function(e){
   } catch(e){}
   function aturanSave(){ try { localStorage.setItem('aturanGB', JSON.stringify(ATURAN_GB)); } catch(e){} aturanSync(); }
   /* --- Aturan Umum = sumber data untuk tab Hitung Gaji &amp; Bonus per Sales & Target Sales (tabel dikenali lewat key) --- */
+  function aturanLbl(ti){ const Ts = ATURAN_GB.tables; if (Ts[ti].lbl) return Ts[ti].lbl; let n = 0; for (let i = 0; i <= ti; i++) if (!Ts[i].lbl) n++; return String(n); }
   function aturanTbl(k){ return (ATURAN_GB.tables || []).find(T => T.key === k) || null; }
   function aturanTarget(re){ const T = aturanTbl('target'); if (!T) return null; const r = T.rows.find(x => re.test(String(x[0]))); return r && N(r[1]) > 0 ? { n: r[0], v: N(r[1]) } : null; }
   function aturanTier(T, q){ let b = 0, bv = -1; T.rows.forEach(r => { const v = N(r[0]); if (v > 0 && v <= q && v > bv){ bv = v; b = N(r[1]); } }); return b; }
@@ -3332,7 +3334,7 @@ self.onmessage = function(e){
       const notes = ed
         ? '<div class="atr-note"><div><b>CATATAN</b> <span style="color:var(--muted)">(satu catatan per baris; kosongkan bila tidak ada)</span></div><textarea class="atr-ta" rows="' + Math.max(2, T.notes.length + 1) + '" onchange="aturanSetNotes(' + ti + ',this.value)">' + E(T.notes.join('\n')) + '</textarea></div>'
         : (T.notes.length ? '<div class="atr-note"><div><b>CATATAN:</b></div>' + T.notes.map(t => '<div>• ' + E(t) + '</div>').join('') + '</div>' : '');
-      const title = '<div class="atr-h"><span class="no">' + (ti + 1) + '</span>' + (ed ? '<input class="atr-in tt" value="' + E(T.title) + '" onchange="aturanSetTitle(' + ti + ',this.value)"><button type="button" class="bon-nav" style="margin-left:0" onclick="aturanAddRow(' + ti + ')">+ Baris</button><button type="button" class="atr-x" style="padding:4px 10px" title="Hapus tabel" onclick="aturanDelTable(' + ti + ')">🗑 Hapus tabel</button>' : E(T.title)) + '</div>';
+      const title = '<div class="atr-h"><span class="no">' + aturanLbl(ti) + '</span>' + (ed ? '<input class="atr-in tt" value="' + E(T.title) + '" onchange="aturanSetTitle(' + ti + ',this.value)"><button type="button" class="bon-nav" style="margin-left:0" onclick="aturanAddRow(' + ti + ')">+ Baris</button><button type="button" class="atr-x" style="padding:4px 10px" title="Hapus tabel" onclick="aturanDelTable(' + ti + ')">🗑 Hapus tabel</button>' : E(T.title)) + '</div>';
       return title + '<div class="tsw-scroll"><table class="tsw-t atr-t">' + head + body + '</table></div>' + notes;
     }).join('');
     const info = '<div class="atr-note" style="border-left-color:#1f4e78"><b>Terhubung otomatis ke Hitung Gaji &amp; Bonus per Sales &amp; Perolehan Gaji &amp; Bonus Sales:</b> tabel Target Penjualan, Gaji Pokok, Bonus Sambal, Bonus Minyak, dan Mie &amp; Bihun. Angka di sini menjadi aturan dasar untuk semua sales. Di tab Hitung Gaji &amp; Bonus per Sales, tiap sales bisa diatur sendiri (angka yang diubah di sana tidak tertimpa lagi), dan ada tombol untuk kembali ke Aturan Umum. Tabel bonus tambahan hanya sebagai catatan.</div>';
@@ -3359,7 +3361,7 @@ self.onmessage = function(e){
       let r = 1;
       merged(r, A.judul, F(true, 14), { horizontal: 'center' }); r += 2;
       A.tables.forEach((T, ti) => {
-        merged(r++, (ti + 1) + '.  ' + T.title, F(true, 11));
+        merged(r++, aturanLbl(ti) + '.  ' + T.title, F(true, 11));
         const hr = ws.getRow(r); hr.height = 22;
         ['No'].concat(T.cols.map(c => c.h)).forEach((h, i) => { const c = hr.getCell(i + 1); c.value = h; c.font = F(true, 10, 'FFFFFFFF'); c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = bd; });
         r++;
