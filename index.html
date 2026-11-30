@@ -3191,7 +3191,10 @@ self.onmessage = function(e){
     const tqIn = inputs ? '<input style="' + bi + '" type="text" inputmode="numeric" value="' + (tq ? rn(tq) : '') + '" placeholder="............." onchange="bonSet(\'' + k + '.tq\',this.value)">' : (tq ? rn(tq) : '.............');
     const bIn = inputs ? '<input style="' + bi + '" type="text" inputmode="numeric" value="' + (b ? rn(b) : '') + '" placeholder="..................." onchange="bonSet(\'' + k + '.b\',this.value)">' : (b ? rn(b) : D);
     const mid = tq ? '<b style="color:#dc2626">' + (S.ok ? 'TARGET TERCAPAI' : 'TARGET TIDAK TERCAPAI') + '</b>' : '<b>TARGET QTY =</b> ........';
-    return '<div class="tsw-note"><b>TARGET NOMINAL =</b> Rp ' + tqIn + gap + mid + gap + '<b>BONUS =</b> Rp ' + bIn + (S.B ? ' &nbsp; <b>(diterima Rp ' + rn(S.B) + ')</b>' : '') + '</div>';
+    const who = (typeof tswSales !== 'undefined' && tswSales && tswSales !== 'SEMUA') ? ' ' + String(tswSales).toUpperCase() : '';
+    const bln = filters.month ? ' BULAN ' + monthLabelShort(filters.month).toUpperCase() : '';
+    const jual = '<b>PENJUALAN ' + (k === 'khusus' ? 'PRODUK KHUSUS' : 'RUPA RUPA') + who + bln + ' =</b> ' + rn(S.RT.v);
+    return '<div class="tsw-note" style="flex-wrap:wrap;row-gap:6px"><span><b>TARGET NOMINAL =</b> Rp ' + tqIn + '</span>' + gap + '<span>' + jual + '</span>' + gap + '<span>' + mid + '</span>' + gap + '<span><b>BONUS =</b> Rp ' + bIn + (S.B ? ' &nbsp; <b>(diterima Rp ' + rn(S.B) + ')</b>' : '') + '</span></div>';
   }
   /* ===== Slip Gaji & Bonus: satu sumber angka untuk tampilan dan Excel ===== */
   function slipData(K){
@@ -3395,6 +3398,7 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
         put(r, 9, N(c[k].tq) ? (S.ok ? 'TARGET TERCAPAI' : 'tidak target') : null, { b: 1, c: 1, fill: fillY, col: kc(S.ok) }); r += 2;
         const nt = ws.getCell(r, 1), adaT = N(c[k].tq) > 0; nt.value = { richText: [
           { text: 'TARGET NOMINAL = Rp ' + (adaT ? rn(c[k].tq) : '.............') + '     ', font: F(true) },
+          { text: 'PENJUALAN ' + (k === 'khusus' ? 'PRODUK KHUSUS' : 'RUPA RUPA') + ((tswSales && tswSales !== 'SEMUA') ? ' ' + String(tswSales).toUpperCase() : '') + (filters.month ? ' BULAN ' + monthLabelShort(filters.month).toUpperCase() : '') + ' = ' + rn(RT.v) + '     ', font: F(true) },
           { text: adaT ? (S.ok ? 'TARGET TERCAPAI' : 'TARGET TIDAK TERCAPAI') : 'TARGET QTY = ........', font: F(true, adaT ? 'FFFF0000' : null) },
           { text: '     BONUS = Rp ' + (N(c[k].b) ? rn(c[k].b) : '...................') + (S.B ? '     (diterima Rp ' + rn(S.B) + ')' : ''), font: F(true) } ] };
         r += 1;
