@@ -2651,7 +2651,7 @@ self.onmessage = function(e){
   /* ===== Tab Produk: Urutkan + Kategori + Sub Kategori (Rupa Rupa) + pilih Produk ===== */
   let s1Cat = '', s1Sub = '', s1Sel = new Set(), s1Sort = 'nama', s1PickNames = [];
   function s1CatLabel(){ return s1Cat === 'FITRI' ? 'Fitri' : s1Cat === 'RUPA_RUPA' ? 'Rupa Rupa' : 'Semua'; }
-  function s1SortLabel(){ return ({desc:'Profit terbesar', asc:'Profit terkecil', qty:'Total qty terbesar'})[s1Sort] || 'Nama produk (A–Z)'; }
+  function s1SortLabel(){ return ({desc:'Profit terbesar', asc:'Profit terkecil', qty:'Total qty terbesar', sub:'Sub kategori'})[s1Sort] || 'Nama produk (A–Z)'; }
   function s1CountText(){ return s1Sel.size ? s1Sel.size + ' produk dipilih' : 'Semua produk'; }
   function s1CatList(){
     return (R.s1 || []).filter(x => {
@@ -2668,6 +2668,10 @@ self.onmessage = function(e){
     if (s1Sort === 'desc') a.sort((x,y) => (y[n+7]||0) - (x[n+7]||0));
     else if (s1Sort === 'asc') a.sort((x,y) => (x[n+7]||0) - (y[n+7]||0));
     else if (s1Sort === 'qty') a.sort((x,y) => (y[n+1]||0) - (x[n+1]||0));
+    else if (s1Sort === 'sub'){   /* kelompokkan per sub kategori (A–Z), produk tanpa sub kategori di bawah; di dalam sub urut nama */
+      const sl = x => { const v = rupaSubCat(x[0]); return v ? rupaSubLabel(v) : ''; };
+      a.sort((x,y) => { const sx = sl(x), sy = sl(y); if (!sx !== !sy) return sx ? -1 : 1; return (sx === sy ? 0 : natCmp(sx, sy)) || natCmp(x[0], y[0]); });
+    }
     return a;
   }
   /* Qty bila satuannya berbeda: tampil per satuan, mis. "6 PCS + 1 KRT" (tidak dijumlahkan) */
@@ -2714,7 +2718,7 @@ self.onmessage = function(e){
       + '<input type="search" placeholder="Cari produk..." oninput="s1Search(this.value)" style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:4px 8px;border:1px solid var(--input-border);border-radius:6px;font-size:12px;background:var(--input-bg);color:var(--input-text)">'
       + '<div style="display:flex;gap:6px;margin-bottom:6px"><button type="button" class="pager-btn" onclick="s1SelectAll()">Pilih semua</button><button type="button" class="pager-btn" onclick="s1Clear()">Kosongkan</button></div>'
       + '<div id="s1List" style="max-height:260px;overflow:auto">' + items + '</div></div></span>';
-    return '<div class="s3sortbar" style="justify-content:flex-start;flex-wrap:wrap"><label>Urutkan : <select onchange="s1SetSort(this.value)">' + o('nama','Nama produk (A–Z)') + o('desc','Profit terbesar') + o('asc','Profit terkecil') + o('qty','Total qty terbesar') + '</select></label><label>Kategori : <select onchange="s1SetCat(this.value)">' + cat + '</select></label>' + subHtml + picker + '</div>';
+    return '<div class="s3sortbar" style="justify-content:flex-start;flex-wrap:wrap"><label>Urutkan : <select onchange="s1SetSort(this.value)">' + o('nama','Nama produk (A–Z)') + o('desc','Profit terbesar') + o('asc','Profit terkecil') + o('qty','Total qty terbesar') + o('sub','Sub kategori') + '</select></label><label>Kategori : <select onchange="s1SetCat(this.value)">' + cat + '</select></label>' + subHtml + picker + '</div>';
   }
   function s1Changed(){
     rekapPage.s1 = 0; viewCache['s1'] = null;
