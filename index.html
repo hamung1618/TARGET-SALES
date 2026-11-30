@@ -169,8 +169,8 @@ body.dark .tsw-title{color:#93c5fd}
 .atr-pi{display:block;padding:2px 0;cursor:pointer}
 .atr-pi:hover{background:rgba(31,78,121,.08)}
 .atr-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
-.atr-chip{display:inline-flex;align-items:center;gap:4px;margin:1px 4px 1px 0;padding:2px 8px;border-radius:12px;background:#e0ecf8;color:#1f4e79;font-size:12px;line-height:1.5}
-.atr-chx{border:0;background:transparent;color:#b42318;font-weight:700;cursor:pointer;padding:0 2px;font-size:12px}
+.atr-chip{display:inline-flex;align-items:center;gap:3px;margin:1px 3px 1px 0;padding:1px 6px;border-radius:10px;background:#e0ecf8;color:#1f4e79;font-size:10px;line-height:1.4}
+.atr-chx{border:0;background:transparent;color:#b42318;font-weight:700;cursor:pointer;padding:0 2px;font-size:10px}
 .tsw-t.atr-t td{white-space:normal}
 .atr-box{margin-top:6px;padding:10px 14px;border:1px solid var(--input-border);border-radius:8px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 .tsw-t input.bi{width:92px;padding:2px 6px;border:1px solid var(--input-border);border-radius:5px;font-size:12px;text-align:right;background:var(--input-bg,#fff);color:var(--text)}
@@ -3446,14 +3446,21 @@ self.onmessage = function(e){
         merged(r++, aturanLbl(ti) + '.  ' + T.title, F(true, 11));
         const hr = ws.getRow(r); hr.height = 22;
         ['No'].concat(T.cols.map(c => c.h)).forEach((h, i) => { const c = hr.getCell(i + 1); c.value = h; c.font = F(true, 10, 'FFFFFFFF'); c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = bd; });
+        if (T.key === 'rupa' && NC > T.cols.length + 1) ws.mergeCells(r, T.cols.length + 1, r, NC);   /* kolom produk dilebarkan: gabung ke kolom kosong di sebelahnya */
         r++;
         T.rows.forEach((row, ri) => {
           [ri + 1].concat(T.cols.map((c, ci) => Array.isArray(row[ci]) ? (row[ci].join(', ') || null) : (row[ci] === '' ? null : row[ci]))).forEach((v, i) => {
-            const c = ws.getRow(r).getCell(i + 1); c.value = v; c.font = F(false); c.border = bd;
+            const c = ws.getRow(r).getCell(i + 1); c.value = v; c.font = F(false, (i > 0 && T.cols[i - 1].t === 'prod') ? 8 : 10); c.border = bd;
             const num = i > 0 && T.cols[i - 1].t === 'num';
             c.alignment = { vertical: 'middle', wrapText: true, horizontal: i === 0 ? 'center' : (num ? 'right' : 'left') };
             if (num) c.numFmt = '#,##0';
           });
+          if (T.key === 'rupa' && NC > T.cols.length + 1){
+            for (let q = T.cols.length + 2; q <= NC; q++) ws.getRow(r).getCell(q).border = bd;
+            ws.mergeCells(r, T.cols.length + 1, r, NC);
+            const pl = Array.isArray(row[T.cols.length - 1]) ? row[T.cols.length - 1].join(', ') : String(row[T.cols.length - 1] || '');
+            ws.getRow(r).height = Math.max(16, Math.ceil(pl.length / 80) * 11.5 + 5);
+          }
           r++;
         });
         if (T.notes.length){ merged(r++, 'CATATAN:', F(true)); T.notes.forEach(t => note(r++, '• ' + t)); }
