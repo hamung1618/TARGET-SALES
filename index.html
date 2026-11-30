@@ -3251,7 +3251,7 @@ self.onmessage = function(e){
       { key: 'fitri', title: 'BONUS PRESENTASE PER KARTON FITRI (MINYAK)', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus per Karton (Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[600, 150, 'Bonus presentase per karton'], [1000, 200, 'Bonus presentase per karton'], [1500, 250, 'Bonus presentase per karton'], [2000, 300, 'Bonus presentase per karton']], notes: ['Bonus presentase dihitung per karton sesuai volume penjualan yang dicapai.'] },
       { key: 'mie', title: 'MIE & BIHUN', cols: [{ h: 'Volume Penjualan (Ball, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Ball (Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[1000, 150, 'Insentif per Ball'], [2000, 200, 'Insentif per Ball'], [3000, 300, 'Insentif per Ball']], notes: ['Angka di atas merupakan insentif/bonus per Ball untuk penjualan Mie & Bihun sesuai volume yang dicapai.'] },
       { key: 'sambal', title: 'BONUS PRODUK SAMBEL CABAI GUNUNG BOTOL 600 ML', cols: [{ h: 'Volume Penjualan (Q, ke atas)', t: 'num' }, { h: 'Bonus / Insentif per Karton(Rp)', t: 'num' }, { h: 'Keterangan', t: 'text' }], rows: [[300, 300, 'Insentif per karton'], [500, 400, 'Insentif per karton']], notes: [] },
-      { key: 'rupa', title: 'TARGET NOMINAL PENJUALAN RUPA RUPA Rp. 20 juta', cols: [{ h: 'Sub Kategori produk', t: 'text' }, { h: 'Produk Rupa Rupa Yg Ditentukan', t: 'prod' }, { h: 'Total Nominal', t: 'num' }], rows: [['MARGARINE FORVITA', ['MARGARINE FORVITA'], null], ['SARI SEDAP', [], null], ['AGAR AGAR', [], null]], notes: [] },
+      { key: 'rupa', title: 'TARGET NOMINAL PENJUALAN RUPA RUPA Rp. 20 juta', cols: [{ h: 'Sub Kategori produk', t: 'text' }, { h: 'Produk Rupa Rupa Yg Ditentukan', t: 'prod' }], rows: [['MARGARINE FORVITA', ['MARGARINE FORVITA']], ['SARI SEDAP', []], ['AGAR AGAR', []]], notes: [] },
       { key: 'gaji', title: 'GAJI POKOK BERDASARKAN PENCAPAIAN TARGET', cols: [{ h: 'Pencapaian', t: 'text' }, { h: 'Gaji Pokok (Rp)', t: 'num' }], rows: [['Tidak capai target', 780000], ['Capai satu (1) target', 1040000], ['Capai dua (2) target', 1352000], ['Capai tiga (3) target', 1554000], ['Capai empat (4) target', 1709000]], notes: [] }
     ]
   }; }
@@ -3272,6 +3272,7 @@ self.onmessage = function(e){
     ATURAN_GB.tables = ATURAN_GB.tables.map((T, i) => ({ T, i })).sort((x, y) => (rg(x.T) - rg(y.T)) || (x.i - y.i)).map(x => x.T);
     if (before !== ATURAN_GB.tables.map(T => T.key).join()) ch = true;
     const Tr = (ATURAN_GB.tables || []).find(T => T.key === 'rupa');
+    if (Tr && Tr.cols.length > 2 && /total nominal/i.test(Tr.cols[2].h)){ Tr.cols.splice(2); Tr.rows.forEach(r => r.splice(2)); ch = true; }
     if (Tr && Tr.cols[1] && Tr.cols[1].t !== 'prod'){
       Tr.cols[1].t = 'prod'; ch = true;
       Tr.rows.forEach(r => { r[1] = Array.isArray(r[1]) ? r[1] : String(r[1] || '').split(',').map(x => x.trim()).filter(Boolean); });
