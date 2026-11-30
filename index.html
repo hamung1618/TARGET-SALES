@@ -3719,7 +3719,10 @@ self.onmessage = function(e){
     });
     const sec = k => {
       const groups = c[k].groups.map(g => bonKw(g)), gl = groups.map(() => []);
-      _tswRupa.filter(o => !c[k].excl.includes(o.name)).forEach(o => { const gi = groups.findIndex(g => g.length && bonHit(o.name, g)); if (gi >= 0) gl[gi].push(o); });
+      /* tampilkan juga produk yang cocok tapi belum terjual (qty 0) supaya daftar lengkap; yang tidak perlu dihapus dengan tombol × */
+      const nrm = x => String(x == null ? '' : x).toUpperCase().replace(/\s+/g, ' ').trim(), have = new Set(_tswRupa.map(o => nrm(o.name)));
+      let zero = []; try { zero = s18Products().filter(nm => !have.has(nrm(nm))).map(nm => ({ name: nm, q: 0, sat: '', hpp: 0, jual: 0, zero: 1 })); } catch(e){}
+      _tswRupa.concat(zero).filter(o => !c[k].excl.includes(o.name)).forEach(o => { const gi = groups.findIndex(g => g.length && bonHit(o.name, g)); if (gi >= 0) gl[gi].push(o); });
       const RT = { q: 0, h: 0, v: 0 }; gl.forEach(g => g.forEach(o => { RT.q += o.q; RT.h += o.hpp; RT.v += o.jual; }));
       const ok = N(c[k].tq) > 0 && RT.v >= N(c[k].tq);
       return { k, gl, RT, ok, B: ok ? N(c[k].b) : 0 };
@@ -3758,7 +3761,7 @@ self.onmessage = function(e){
         if (!first) rows += '<tr><td class="sp" colspan="9"></td></tr>';
         first = false;
         g.forEach(o => {
-          rows += '<tr><td class="l"><button type="button" title="Hapus produk ini dari tabel" style="' + mini + ';color:#b91c1c;margin-right:6px;padding:0 6px" onclick="bonExcl(\'' + k + '\',\'' + encodeURIComponent(o.name).replace(/'/g, '%27') + '\')">×</button>' + escHtml(o.name) + '</td><td>' + rn(o.q) + '</td><td class="l">' + escHtml(o.sat) + '</td><td>' + (o.q ? rn(o.hpp / o.q) : '') + '</td><td>' + (o.q ? rn(o.jual / o.q) : '') + '</td><td>' + rn(o.hpp) + '</td><td>' + rn(o.jual) + '</td><td>' + rn(o.jual - o.hpp) + '</td><td class="l">' + (/khusus/i.test(judul) ? 'belum ada ketentuan' : '') + '</td></tr>';
+          rows += '<tr' + (o.zero ? ' style="opacity:.6" title="Belum terjual pada periode ini"' : '') + '><td class="l"><button type="button" title="Hapus produk ini dari tabel" style="' + mini + ';color:#b91c1c;margin-right:6px;padding:0 6px" onclick="bonExcl(\'' + k + '\',\'' + encodeURIComponent(o.name).replace(/'/g, '%27') + '\')">×</button>' + escHtml(o.name) + '</td><td>' + rn(o.q) + '</td><td class="l">' + escHtml(o.sat) + '</td><td>' + (o.q ? rn(o.hpp / o.q) : '') + '</td><td>' + (o.q ? rn(o.jual / o.q) : '') + '</td><td>' + rn(o.hpp) + '</td><td>' + rn(o.jual) + '</td><td>' + rn(o.jual - o.hpp) + '</td><td class="l">' + (/khusus/i.test(judul) ? 'belum ada ketentuan' : '') + '</td></tr>';
         });
         rows += '<tr><td class="l" colspan="9" style="background:var(--tfoot-bg)"><span style="font-size:11px;opacity:.8">Produk di baris ini (ketik sebagian nama produk, pisahkan koma) :</span> <input type="text" value="' + escHtml(c[k].groups[gi]) + '" placeholder="mis. MARGARINE FORVITA, JELLYGAR, @SABUN, @NS" style="width:min(460px,70%);font-size:11px;' + tx + '" onchange="bonGroupSet(\'' + k + '\',' + gi + ',this.value)"> <button type="button" style="' + mini + ';color:#b91c1c" onclick="bonDelGroup(\'' + k + '\',' + gi + ')">× hapus</button>' + (g.length ? '' : ' <span style="font-size:11px;opacity:.7">(belum ada produk cocok)</span>') + '</td></tr>';
       });
