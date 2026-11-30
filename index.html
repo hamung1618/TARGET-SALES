@@ -1839,7 +1839,7 @@ self.onmessage = function(e){
       const mg = st.v ? Math.round(pr / st.v * 10000) / 100 : 0;
       s1.push([p, ...SO2.map(s => st.qBySales[s] || 0), st.qq, st.sat, range(st.bmin,st.bmax), range(st.jmin,st.jmax), st.h, st.v, pr, mg, { u: st.uq, s: st.sq }]);
       s3.push([p, st.qq, st.v, st.h, range(st.jmin,st.jmax), range(st.bmin,st.bmax), pr]);
-      s5.push([p, st.qq, st.sat, st.v, st.h, pr, st.v ? (pr/st.v*100) : 0]);
+      s5.push([p, st.qq, st.sat, st.v, st.h, pr, st.v ? (pr/st.v*100) : 0, st.uq]);
       let hbChange = null;
       if (st.bmin !== st.bmax && st.hbLog.length){
         const log = st.hbLog.slice().sort((a,b) => a.ts - b.ts), base = log[0].hb;
@@ -2043,7 +2043,7 @@ self.onmessage = function(e){
     }
     if (tab === 's14'){
       const rows = s14Rows(), T = s14Total(rows);
-      const xl = rows.map(r => [r[0], r[1] === '' ? '' : N(r[1]), r[2], s14PriceXl(r[3]), s14PriceXl(r[4]), r[5], r[6], r[7], r[8]]);
+      const xl = rows.map(r => [r[0], r[1] === '' ? '' : (typeof r[1] === 'string' ? r[1] : N(r[1])), r[2], s14PriceXl(r[3]), s14PriceXl(r[4]), r[5], r[6], r[7], r[8]]);
       /* nama file mengikuti filter yang aktif: Sales_Bulan[_Kategori][_Sub_...][_N_Produk][_Urut_...] */
       const tagParts = [filters.sales || 'Semua_Sales', filters.month ? monthLabel(filters.month) : 'Semua_Bulan'];
       if (s14Cat) tagParts.push(s14CatLabel());
@@ -2052,8 +2052,8 @@ self.onmessage = function(e){
       if (s14Sort !== 'nama') tagParts.push('Urut_' + s14SortLabel());
       const tag = tagParts.map(x => String(x).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '')).filter(Boolean).join('_');
       return { name:'Rekap per Sales', title:'Rekap Penjualan per Sales', rightTitle: s14SalesLabel(), titleColor:'FF000000', noPrint:true, info: s14ExcelInfo(), fileName:'Rekap_Penjualan_per_Sales_' + tag + '.xlsx',
-        portrait:true, head:['PRODUK','QTY','SATUAN','H BELI','H JUAL','HPP','NOM PENJUALAN','PROFIT','KET'], types:['t','n','c','nt','nt','n','n','n','t'], rows: xl,
-        total: rows.length ? ['TOTAL',T.q,'','','',T.h,T.v,T.p,''] : null };
+        portrait:true, head:['PRODUK','QTY','SATUAN','H BELI','H JUAL','HPP','NOM PENJUALAN','PROFIT','KET'], types:['t','q','c','nt','nt','n','n','n','t'], rows: xl,
+        total: rows.length ? ['TOTAL',T.qText,'','','',T.h,T.v,T.p,''] : null };
     }
     if (tab === 's12') return rekapBlnExcelSpec();
     if (tab === 's10' || tab === 's10r' || tab === 's10a'){
@@ -3120,7 +3120,8 @@ self.onmessage = function(e){
       if (!a) return [p, '', '', '', '', '', '', '', ''];
       let ket = '';
       if (b && b[6]) ket = (b[6].dir === 'naik' ? 'Naik' : 'Turun') + ' sejak ' + fmtTgl(new Date(b[6].ts));
-      return [p, a[1], a[2] || (b ? b[1] : '') || '', b ? { a: b[2], b: b[3] } : '', b ? { a: b[4], b: b[5] } : '', a[4], a[3], a[5], ket];
+      const um = a[7] || {}, mixed = unitKeys(um).length > 1;   /* satuan campur (PCS & KRT): qty tampil per satuan */
+      return [p, mixed ? unitStr(um) : a[1], mixed ? unitKeys(um).join(' / ') : (a[2] || (b ? b[1] : '') || ''), b ? { a: b[2], b: b[3] } : '', b ? { a: b[4], b: b[5] } : '', a[4], a[3], a[5], ket, um, a[1]];
     });
   }
   function s14Rows(){
@@ -3910,7 +3911,10 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
   }
   function s15Repaint(){ viewCache['s15'] = null; const p = document.getElementById('panel_s15'); if (p) { p.innerHTML = renderS15(); if ((s15Sub === 'target' || s15Sub === 'bonus' || s15Sub === 'aturan')) tswPaint(); } }
   function s14Total(rows){
-    return rows.reduce((t, r) => { if (r[5] !== '') { t.q += N(r[1]); t.h += N(r[5]); t.v += N(r[6]); t.p += N(r[7]); } return t; }, { q: 0, h: 0, v: 0, p: 0 });
+    const T = rows.reduce((t, r) => { if (r[5] !== '') { t.q += N(r[10] != null ? r[10] : r[1]); t.h += N(r[5]); t.v += N(r[6]); t.p += N(r[7]); if (unitKeys(r[9]).length > 1) t.mixed = true; } return t; }, { q: 0, h: 0, v: 0, p: 0, u: {}, mixed: false });
+    if (T.mixed) rows.forEach(r => { if (r[5] !== '') Object.keys(r[9] || {}).forEach(k => { T.u[k] = (T.u[k] || 0) + r[9][k]; }); });
+    T.qText = T.mixed ? unitStr(T.u) : T.q;   /* total per satuan bila ada produk dengan satuan campur */
+    return T;
   }
   function s14PriceText(o){ return o ? (o.a === o.b ? rn(o.a) : rn(o.a) + ' - ' + rn(o.b)) : ''; }
   function s14PriceXl(o){ return o ? (o.a === o.b ? o.a : rn(o.a) + ' - ' + rn(o.b)) : ''; }
@@ -3967,10 +3971,10 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
     if (!pageRows.length) body = '<tr><td colspan="9" style="text-align:center;padding:28px;color:#64748b">Tidak ada data untuk filter saat ini.</td></tr>';
     else pageRows.forEach(r => {
       const has = r[5] !== '';
-      body += '<tr><td>' + escHtml(r[0]) + '</td><td class="num">' + (has ? N(r[1]).toLocaleString('id-ID') : '') + '</td><td>' + escHtml(r[2]) + '</td><td class="num">' + s14PriceText(r[3]) + '</td><td class="num">' + s14PriceText(r[4]) + '</td><td class="num">' + (has ? rn(r[5]) : '') + '</td><td class="num">' + (has ? rn(r[6]) : '') + '</td><td class="num">' + (has ? rn(r[7]) : '') + '</td><td>' + escHtml(r[8]) + '</td></tr>';
+      body += '<tr><td>' + escHtml(r[0]) + '</td><td class="num">' + (has ? (typeof r[1] === 'string' ? escHtml(r[1]) : N(r[1]).toLocaleString('id-ID')) : '') + '</td><td>' + escHtml(r[2]) + '</td><td class="num">' + s14PriceText(r[3]) + '</td><td class="num">' + s14PriceText(r[4]) + '</td><td class="num">' + (has ? rn(r[5]) : '') + '</td><td class="num">' + (has ? rn(r[6]) : '') + '</td><td class="num">' + (has ? rn(r[7]) : '') + '</td><td>' + escHtml(r[8]) + '</td></tr>';
     });
     const th = ['PRODUK', 'QTY', 'SATUAN', 'H BELI', 'H JUAL', 'HPP', 'NOM PENJUALAN', 'PROFIT', 'KET'].map(h => '<th class="s10-h0">' + h + '</th>').join('');
-    const foot = rows.length ? '<tr><td>TOTAL</td><td class="num">' + N(T.q).toLocaleString('id-ID') + '</td><td></td><td></td><td></td><td class="num">' + rn(T.h) + '</td><td class="num">' + rn(T.v) + '</td><td class="num">' + rn(T.p) + '</td><td></td></tr>' : '';
+    const foot = rows.length ? '<tr><td>TOTAL</td><td class="num">' + (typeof T.qText === 'string' ? escHtml(T.qText) : N(T.q).toLocaleString('id-ID')) + '</td><td></td><td></td><td></td><td class="num">' + rn(T.h) + '</td><td class="num">' + rn(T.v) + '</td><td class="num">' + rn(T.p) + '</td><td></td></tr>' : '';
     const caption = '<div style="display:flex;flex-wrap:wrap;gap:6px 24px;margin:0 0 8px;font-size:12.5px"><span><b>' + escHtml(s14SalesLabel()) + '</b></span><span style="color:var(--muted)">' + escHtml(s14PeriodLabel()) + '</span></div>';
     return caption + rekapPagerHtml('s14', rows.length) + '<div class="tablebox"><table class="s10table"><thead><tr>' + th + '</tr></thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
   }
@@ -4155,10 +4159,11 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
       const i = idx.get(r.mk); if (i === undefined) return;
       if (!rekapBlnPass(r.produk)) return;
       let st = byProd.get(r.produk);
-      if (!st){ st = { sat:'', m: sel.map(() => ({ qc:0, qt:0, sc:0, st:0, p:0 })), bmin:Infinity, bmax:-Infinity, jmin:Infinity, jmax:-Infinity }; byProd.set(r.produk, st); }
+      if (!st){ st = { sat:'', ua:{}, m: sel.map(() => ({ qc:0, qt:0, sc:0, st:0, p:0, u:{} })), bmin:Infinity, bmax:-Infinity, jmin:Infinity, jmax:-Infinity }; byProd.set(r.produk, st); }
       if (r.sat && !st.sat) st.sat = r.sat;
       const c = st.m[i];
       if (r.pay.includes('TEMPO')){ c.qt += r.j; c.st += r.t; } else if (r.pay.includes('CASH')){ c.qc += r.j; c.sc += r.t; }
+      if (r.pay.includes('TEMPO') || r.pay.includes('CASH')){ const uk = String(r.sat || '').toUpperCase(); c.u[uk] = (c.u[uk] || 0) + r.j; st.ua[uk] = (st.ua[uk] || 0) + r.j; }
       c.p += r.t - r.j * r.hb;
       if (r.hb < st.bmin) st.bmin = r.hb; if (r.hb > st.bmax) st.bmax = r.hb;
       if (r.hj < st.jmin) st.jmin = r.hj; if (r.hj > st.jmax) st.jmax = r.hj;
@@ -4171,8 +4176,10 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
     else if (sk === 'asc') list.sort((a,b) => tp(a) - tp(b) || natCmp(a.p, b.p));
     else if (sk && sk.indexOf('m:') === 0){ const i = idx.get(sk.slice(2)); list.sort((a,b) => b.st.m[i].p - a.st.m[i].p || natCmp(a.p, b.p)); }
     const tot = sel.map((_,i) => list.reduce((a,o) => ({ qc: a.qc + o.st.m[i].qc, qt: a.qt + o.st.m[i].qt, sc: a.sc + o.st.m[i].sc, st: a.st + o.st.m[i].st, p: a.p + o.st.m[i].p }), { qc:0, qt:0, sc:0, st:0, p:0 }));
-    return { sel, list, tot };
+    tot.forEach((t, i) => { t.u = {}; list.forEach(o => Object.keys(o.st.m[i].u).forEach(k => { t.u[k] = (t.u[k] || 0) + o.st.m[i].u[k]; })); });
+    return { sel, list, tot, anyMixed: list.some(o => unitKeys(o.st.ua).length > 1) };
   }
+  function rbMixed(o){ return unitKeys(o.st.ua).length > 1; }   /* produk dijual dengan >1 satuan */
   function rekapBlnLabel(mk, withYear){ if (!mk) return ''; const [y,m] = mk.split('-').map(Number); return new Date(y, m-1, 1).toLocaleDateString('id-ID', withYear ? { month:'long', year:'numeric' } : { month:'long' }).toUpperCase(); }
   function rekapBlnChange(){
     const f = document.getElementById('rbFrom'), t = document.getElementById('rbTo'); if (!f || !t) return;
@@ -4445,12 +4452,13 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
     let body = '';
     if (!page.length) body = '<tr><td colspan="' + (2 + c.sel.length*2) + '" style="text-align:center;padding:28px;color:#64748b">Tidak ada data pada rentang bulan ini.</td></tr>';
     else page.forEach(o => {
-      body += '<tr><td class="s12-prod">' + escHtml(o.p) + '</td><td class="s12-sat">' + escHtml(o.st.sat) + '</td>';
-      o.st.m.forEach(x => { const has = x.qc || x.qt || x.p; body += '<td class="num">' + q(x.qc + x.qt) + '</td><td class="num">' + pr(x.p, has) + '</td>'; });
+      const mx = rbMixed(o);
+      body += '<tr><td class="s12-prod">' + escHtml(o.p) + '</td><td class="s12-sat">' + escHtml(mx ? unitKeys(o.st.ua).join(' / ') : o.st.sat) + '</td>';
+      o.st.m.forEach(x => { const has = x.qc || x.qt || x.p; body += '<td class="num">' + (mx ? escHtml(unitStr(x.u)) : q(x.qc + x.qt)) + '</td><td class="num">' + pr(x.p, has) + '</td>'; });
       body += '</tr>';
     });
     let foot = '<tr><td class="s12-prod">TOTAL</td><td class="s12-sat"></td>';
-    c.tot.forEach(x => { foot += '<td class="num">' + q(x.qc + x.qt) + '</td><td class="num">' + rn(x.p) + '</td>'; });
+    c.tot.forEach(x => { foot += '<td class="num">' + (c.anyMixed ? escHtml(unitStr(x.u)) : q(x.qc + x.qt)) + '</td><td class="num">' + rn(x.p) + '</td>'; });
     foot += '</tr>';
     rekapBln.spec = { c, multiYear, from: rekapBln.from, to: rekapBln.to };
     return rekapPagerHtml('s12', c.list.length) + '<div class="tablebox"><table class="s12table">' + head + '<tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
@@ -4519,9 +4527,9 @@ const subTotHtml = g => { const q = g.reduce((a, o) => a + N(o.q), 0), h = g.red
     const head = ['PRODUK','SATUAN'], head2 = [['PRODUK',null],['SATUAN',null]], types = ['t','c'];
     c.sel.forEach(m => { const lb = rekapBlnLabel(m, multiYear);
       head.push(lb+' TOTAL QTY', lb+' PROFIT');
-      head2.push([lb,'TOTAL QTY'],[lb,'PROFIT']); types.push('n','n'); });
-    const rows = c.list.map(o => { const r = [o.p, o.st.sat]; o.st.m.forEach(x => r.push((x.qc + x.qt) || '', (x.qc||x.qt||x.p) ? x.p : '')); return r; });
-    const total = ['TOTAL','']; c.tot.forEach(x => total.push(x.qc + x.qt, x.p));
+      head2.push([lb,'TOTAL QTY'],[lb,'PROFIT']); types.push('q','n'); });
+    const rows = c.list.map(o => { const mx = rbMixed(o), r = [o.p, mx ? unitKeys(o.st.ua).join(' / ') : o.st.sat]; o.st.m.forEach(x => r.push(mx ? (unitStr(x.u) || '') : ((x.qc + x.qt) || ''), (x.qc||x.qt||x.p) ? x.p : '')); return r; });
+    const total = ['TOTAL','']; c.tot.forEach(x => total.push(c.anyMixed ? unitStr(x.u) : x.qc + x.qt, x.p));
     const info = 'Periode : ' + monthLabel(sp.from) + ' s/d ' + monthLabel(sp.to) + '  |  Produk : ' + produkFilterLabel() + '  |  Sales : ' + (filters.sales || 'Semua sales') + rekapBlnInfoExtra();
     return { name:'Rekap Penjualan & Profit', title:'Rekap Penjualan & Profit per Produk', info, head, head2, types, rows, total };
   }
