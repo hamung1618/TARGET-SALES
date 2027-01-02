@@ -35,10 +35,20 @@ input[type=search]{font:inherit;width:100%;box-sizing:border-box;padding:9px;mar
 </style></head><body><main>
 <p><a href="./index.html" style="color:var(--blue);font-weight:600">Kembali ke Target Sales</a></p>
 <h1>Rekap PJ Jan-Maret</h1>
+<div class="bar" style="margin:6px 0 10px"><button id="t1" class="on">Rekap penjualan</button><button id="t2">Data Harga</button></div>
+<div id="tabJual">
 <p>Unggah Excel cash atau tempo, boleh beberapa sekaligus. File dengan jenis dan bulan yang sama akan <b>mengganti</b> data lamanya.</p>
 <input type="file" id="f" accept=".xlsx,.xls" multiple disabled><label class="up" for="f">Unggah file Excel</label>
 <p id="msg">Memuat data tersimpan…</p>
 <div id="app"></div>
+</div>
+<div id="tabHarga" hidden>
+<p>Unggah Excel "Data Harga Beli &amp; Jual". File baru mengganti daftar harga yang lama.</p>
+<input type="file" id="fh" accept=".xlsx,.xls" disabled><label class="up" for="fh">Unggah data harga</label>
+<p id="hm" role="status"></p>
+<input type="search" id="hq" aria-label="Cari produk" placeholder="Cari produk">
+<div id="hl"></div>
+</div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -102,7 +112,8 @@ function merged(){
 }
 const table=(head,rows,num)=>`<div class="wrap"><table><tr>${head.map((x,i)=>`<th class="${num.includes(i)?'n':''}">${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${num.includes(i)?'n':''}">${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
 
-function render(){
+function render(){renderJual();renderHarga();$('#fh').disabled=$('#f').disabled}
+function renderJual(){
   const {all,dup}=merged(), app=$('#app');
   if(!all.length){app.innerHTML='<p>Belum ada data. Unggah file Excel pertama Anda.</p>';return}
   const months=[...new Set(all.map(n=>n.m))].sort();
@@ -112,7 +123,7 @@ function render(){
   <div id="big">${rp(sum(v))}</div><p>${month?bln(month):'Semua bulan'}, ${v.length} nota${dup?`. ${dup} nota ganda antar-file tidak dihitung dua kali`:''}</p>
   <h2>Per bulan</h2>`+table(['Bulan','Cash','Tempo','Total','Nota'],months.map(m=>{const l=all.filter(n=>n.m===m);return [bln(m),rp(sum(l.filter(n=>n.type==='cash'))),rp(sum(l.filter(n=>n.type==='tempo'))),rp(sum(l)),l.length]}),[1,2,3,4]);
   h+=`<h2>Daftar nota</h2><div class="saring"><div class="grup">Bulan: ${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua'}</button>`).join('')}</div><div class="grup">Pembayaran: ${[['','Semua'],['cash','Cash'],['tempo','Tempo']].map(([k,t])=>`<button data-p="${k}" class="${k===bayar?'on':''}">${t}</button>`).join('')}</div><div class="grup"><label for="xm">Simpan Excel:</label><select id="xm">${['',...months].map(m=>`<option value="${m}" ${m===month?'selected':''}>${m?bln(m):'Semua bulan'}</option>`).join('')}</select><button data-x="1">Simpan Excel</button><span id="xs" role="status"></span></div></div><input type="search" id="q" aria-label="Cari nota" placeholder="Cari outlet, alamat, sales, atau barang" value="${esc(q)}"><div id="list"></div>
-  <h2>File tersimpan</h2>`+table(['File','Jenis','Bulan','Nota',''],sets.map((s,i)=>[esc(s.name),jenis(s.type),bln(s.main),s.notes.length,`<button data-del="${i}">Hapus</button>`]),[3]);
+  <h2>File tersimpan</h2>`+table(['File','Jenis','Bulan','Nota',''],sets.map((s,i)=>s.items?null:[esc(s.name),jenis(s.type),bln(s.main),s.notes.length,`<button data-del="${i}">Hapus</button>`]).filter(Boolean),[3]);
   app.innerHTML=h;list(v);
   $('#q').oninput=e=>{q=e.target.value;list(v)};
 }
@@ -232,6 +243,36 @@ $('#app').onclick=async e=>{
     if(b.textContent==='Hapus'){b.textContent='Yakin hapus?';return}
     try{await drop(sets[+b.dataset.del].key);render()}catch(err){$('#msg').textContent='Gagal menghapus. Coba lagi.'}
   }
+};
+/* sub tab Data Harga */
+function bacaHarga(wb){
+  const a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+  const h=a.findIndex(x=>String(x[0]).trim().toUpperCase()==='PRODUK');
+  if(h<0) return null;
+  return {info:a.slice(1,h).map(x=>x[0]).filter(Boolean).join('. '),head:a[h].map(String),items:a.slice(h+1).filter(x=>String(x[0]).trim())};
+}
+function renderHarga(){
+  const s=sets.find(x=>x.key==='harga'), el=$('#hl');
+  if(!s){el.innerHTML='<p>Belum ada data harga. Unggah file Excel data harga.</p>';return}
+  const c=$('#hq').value.trim().toLowerCase(), f=s.items.filter(x=>String(x[0]).toLowerCase().includes(c));
+  el.innerHTML=`<p>${esc(s.name)}. ${esc(s.info)}. ${f.length} produk</p>`+table(s.head.map(esc),f.map(x=>s.head.map((_,i)=>typeof x[i]==='number'?x[i].toLocaleString('id-ID'):esc(x[i]))),[2,3,4,5]);
+}
+const tab=harga=>{$('#tabHarga').hidden=!harga;$('#tabJual').hidden=harga;$('#t1').className=harga?'':'on';$('#t2').className=harga?'on':''};
+$('#t1').onclick=()=>tab(false);
+$('#t2').onclick=()=>tab(true);
+$('#hq').oninput=renderHarga;
+$('#fh').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  $('#hm').textContent='Membaca '+file.name+'…';
+  try{
+    const d=bacaHarga(XLSX.read(await file.arrayBuffer()));
+    if(!d) $('#hm').textContent='Kolom PRODUK tidak ditemukan di file ini.';
+    else{
+      const ok=await save({key:'harga',name:file.name,notes:[],...d});
+      $('#hm').textContent=ok?'Data harga tersimpan di cloud.':'Data harga tersimpan di perangkat ini saja (cloud menolak: '+galat+').';
+    }
+  }catch(err){$('#hm').textContent='Gagal. Penyebab: '+(err&&err.message||err)}
+  e.target.value='';render();
 };
 load();
 </script></body></html>
