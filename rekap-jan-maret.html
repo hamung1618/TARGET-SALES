@@ -32,6 +32,7 @@ input[type=search]{font:inherit;width:100%;box-sizing:border-box;padding:9px;mar
 .saring{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;margin-bottom:8px}
 .grup{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .saring button,.saring select{font-size:13px;padding:6px 10px}
+.hb{width:82px;font:inherit;text-align:right;padding:2px 4px;background:var(--card);color:var(--ink);border:1px solid var(--blue);border-radius:3px}
 </style></head><body><main>
 <p><a href="./index.html" style="color:var(--blue);font-weight:600">Kembali ke Target Sales</a></p>
 <h1>Rekap PJ Jan-Maret</h1>
@@ -61,7 +62,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
 const bln=m=>m?BLN[+m.slice(5)-1]+' '+m.slice(0,4):'Tanpa tanggal';
 const jenis=t=>t==='cash'?'Cash':'Tempo';
-let sets=[], month='', q='', bayar='';
+let tampil=[], sets=[], month='', q='', bayar='';
 
 function ym(v){
   if(typeof v==='number'){const d=XLSX.SSF.parse_date_code(v);return d?[`${d.y}-${String(d.m).padStart(2,'0')}`,`${d.d}/${d.m}/${d.y%100}`]:null}
@@ -138,7 +139,11 @@ const ALIAS={'S. REFF 600':'SAMBAL REFFIL 600ML','S. STICK 9 GR':'SAMBAL STICK 9
 'KB BIBIR RJW':'KERUPUK BWG BIBIR RJW','KB PUTIH RJW':'KERUPUK BWG PUTIH RJW','KB BAWANG PUTIH RJW':'KERUPUK BWG PUTIH RJW',
 'KECAP G 520':'KECAP GUNA 520 REFF','K. REF NAS 520':'KECAP NAS REFF 520ML'};
 const rapi=t=>String(t).trim().toUpperCase().replace(/\s+/g,' ');
+/* isian yang sedang dikirim ke cloud; null berarti dihapus */
+const tunda={};
+let antre=Promise.resolve();
 function hargaBeli(nama,jual){
+  if(rapi(nama) in tunda) return tunda[rapi(nama)]??hargaOtomatis(nama,jual);
   const man=sets.find(x=>x.key==='manual')?.items?.[rapi(nama)];
   return man??hargaOtomatis(nama,jual);
 }
@@ -186,8 +191,9 @@ async function simpanExcel(){
 function list(v){
   const s=q.toLowerCase(), f=v.filter(n=>(!bayar||n.type===bayar)&&(!s||[n.o,n.a,n.s,n.k,...n.i.map(x=>x[1])].join(' ').toLowerCase().includes(s)));
   const num=x=>typeof x==='number'?Math.round(x).toLocaleString('id-ID'):esc(x);
-  const rows=baris(f).map(r=>r.map((x,i)=>i===0||i===5?x:i===12&&x!==''?`<b>${num(x)}</b>`:num(x)));
-  $('#list').innerHTML=`<p>${f.length} nota, ${rows.length} baris, nominal faktur ${rp(f.reduce((a,n)=>a+n.t,0))}</p>`+'<div class="faktur">'+table(KOLOM,rows,[0,5,7,8,10,11,12,13])+'</div>';
+  tampil=f;
+  const rows=baris(f).map(r=>r.map((x,i)=>i===7&&r[4]&&r[8]>=0&&hargaOtomatis(r[4],r[8])===''?`<input class="hb" inputmode="decimal" data-hb="${esc(rapi(r[4]))}" aria-label="Harga beli ${esc(r[4])}" value="${ketik(x)}" ${$('#f').disabled?'disabled':''}>`:i===0||i===5?x:i===12&&x!==''?`<b>${num(x)}</b>`:num(x)));
+  $('#list').innerHTML=`<p id="hs" role="status"></p><p>${f.length} nota, ${rows.length} baris, nominal faktur ${rp(f.reduce((a,n)=>a+n.t,0))}</p>`+'<div class="faktur">'+table(KOLOM,rows,[0,5,7,8,10,11,12,13])+'</div>';
 }
 
 /* penyimpanan: sama dengan aplikasi utama (Supabase, tabel app_sync), baris terpisah; IndexedDB sebagai cadangan di perangkat */
@@ -305,20 +311,54 @@ $('#ms').onclick=async()=>{
     if(t&&!/^\d+(\.\d+)?$/.test(t)) salah.push(el.dataset.n); else isi[el.dataset.n]=t?Number(t):null;
   }
   if(salah.length){$('#mm').textContent='Harus angka: '+salah.join(', ');return}
+  $('#ms').disabled=true;
+  const ok=await simpanManual(isi);
+  render();$('#mm').textContent=ok?'Tersimpan di cloud.':'Tersimpan di perangkat ini saja atau gagal: '+galat;
+  $('#ms').disabled=false;
+};
+function simpanManual(isi){
+  Object.assign(tunda,isi);
   const gabung=l=>{
-    const items={...l.find(x=>x.key==='manual')?.items,...isi};
+    const items={...l.find(x=>x.key==='manual')?.items,...tunda};
     for(const k in items) if(items[k]===null) delete items[k];
     return {key:'manual',name:'Harga beli manual',notes:[],items};
   };
-  $('#ms').disabled=true;
-  try{
+  /* satu per satu, supaya isian yang cepat tidak saling menimpa */
+  return antre=antre.then(async()=>{
     let ok=true;
-    try{await change(l=>[...l.filter(x=>x.key!=='manual'),gabung(l)])}
-    catch(e){ok=await save(gabung(sets))}
-    render();$('#mm').textContent=ok?'Tersimpan di cloud.':'Tersimpan di perangkat ini saja (cloud menolak: '+galat+').';
-  }catch(e){$('#mm').textContent='Gagal menyimpan: '+(e&&e.message||e)}
-  $('#ms').disabled=false;
+    try{
+      try{await change(l=>[...l.filter(x=>x.key!=='manual'),gabung(l)])}
+      catch(e){ok=await save(gabung(sets))}
+      for(const k in isi) if(tunda[k]===isi[k]) delete tunda[k];
+    }catch(e){ok=false;galat=(e&&e.message)||e}
+    return ok;
+  });
+}
+/* ketik langsung di kolom Harga Beli: isi semua baris bernama sama tanpa menggambar ulang tabel */
+$('#app').onchange=async e=>{
+  const el=e.target;if(!el.dataset.hb) return;
+  const t=el.value.trim().replace(/\./g,'').replace(',','.');
+  if(t&&!/^\d+(\.\d+)?$/.test(t)){$('#hs').textContent='Harga beli harus angka.';return}
+  const k=el.dataset.hb, kirim=simpanManual({[k]:t?Number(t):null});
+  segarkan();$('#hs').textContent='Menyimpan…';
+  const ok=await kirim;segarkan();renderManual();
+  $('#hs').textContent=ok?'Harga beli '+k+' tersimpan.':'Cloud gagal menyimpan: '+galat;
 };
+$('#app').onkeydown=e=>{
+  if(e.key!=='Enter'||!e.target.dataset.hb) return;
+  const semua=[...document.querySelectorAll('input[data-hb]')], i=semua.indexOf(e.target);
+  const lanjut=semua.slice(i+1).find(x=>x.dataset.hb!==e.target.dataset.hb&&!x.value);
+  e.target.blur();if(lanjut) lanjut.focus();
+};
+function segarkan(){
+  const rows=baris(tampil), tr=document.querySelectorAll('#list table tr');
+  rows.forEach((r,i)=>{
+    const td=tr[i+1].cells, el=td[7].querySelector('input');
+    if(el&&el!==document.activeElement) el.value=ketik(r[7]);
+    td[13].textContent=r[13]===''?'':r[13].toLocaleString('id-ID');
+  });
+}
+const ketik=v=>v===''?'':v.toLocaleString('id-ID');
 const tab=harga=>{$('#tabHarga').hidden=!harga;$('#tabJual').hidden=harga;$('#t1').className=harga?'':'on';$('#t2').className=harga?'on':''};
 $('#t1').onclick=()=>tab(false);
 $('#t2').onclick=()=>tab(true);
