@@ -37,7 +37,7 @@ input[type=search]{font:inherit;width:100%;box-sizing:border-box;padding:9px;mar
 <div class="saring"><a href="./index.html" style="color:var(--blue);font-weight:600">Kembali ke Target Sales</a><h1 style="margin:0">Rekap PJ Jan-Maret</h1></div>
 <div id="tabJual">
 <p>Unggah Excel cash atau tempo, boleh beberapa sekaligus. File dengan jenis dan bulan yang sama akan <b>mengganti</b> data lamanya.</p>
-<div class="saring"><input type="file" id="f" accept=".xlsx,.xls" multiple disabled><label class="up" for="f" style="margin:0">Unggah file Excel</label><div id="bulanAtas" class="grup"></div><div id="big"></div><p id="msg" style="margin:0">Memuat data tersimpan…</p></div>
+<div class="saring"><input type="file" id="f" accept=".xlsx,.xls" multiple disabled><label class="up" for="f" style="margin:0">Unggah file Excel</label><div id="big"></div><p id="msg" style="margin:0">Memuat data tersimpan…</p></div>
 <div id="app"></div>
 </div>
 <div id="tabHarga" hidden>
@@ -119,11 +119,10 @@ function render(){renderJual();renderHarga();renderManual();$('#fh').disabled=$(
 let sub='nota';
 function renderJual(){
   const {all,dup}=merged(), app=$('#app');
-  if(!all.length){$('#bulanAtas').innerHTML=$('#big').textContent='';app.innerHTML='<p>Belum ada data. Unggah file Excel pertama Anda.</p><p><button data-harga="1">Data Harga</button></p>';return}
+  if(!all.length){$('#big').textContent='';app.innerHTML='<p>Belum ada data. Unggah file Excel pertama Anda.</p><p><button data-harga="1">Data Harga</button></p>';return}
   const months=[...new Set(all.map(n=>n.m))].sort();
   if(month&&!months.includes(month)) month='';
   const v=month?all.filter(n=>n.m===month):all, sum=l=>l.reduce((a,n)=>a+n.t,0);
-  $('#bulanAtas').innerHTML=`${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua bulan'}</button>`).join('')}`;
   $('#big').textContent=rp(sum(v));
   let h=`<p>${month?bln(month):'Semua bulan'}, ${v.length} nota${dup?`. ${dup} nota ganda antar-file tidak dihitung dua kali`:''}</p>
   <div class="bar">${[['nota','Daftar nota'],['bulan','Per bulan']].map(([k,t])=>`<button data-sub="${k}" class="${k===sub?'on':''}" aria-pressed="${k===sub}">${t}</button>`).join('')}</div>
@@ -272,7 +271,7 @@ $('#f').onchange=async e=>{
   }
   $('#msg').textContent=out.join('\n');e.target.value='';$('#f').disabled=false;render();
 };
-$('#bulanAtas').onclick=$('#app').onclick=async e=>{
+$('#app').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.harga){tab(true)}
   else if(b.dataset.x){await simpanExcel()}
