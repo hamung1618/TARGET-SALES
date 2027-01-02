@@ -47,6 +47,10 @@ input[type=search]{font:inherit;width:100%;box-sizing:border-box;padding:9px;mar
 <p id="hm" role="status"></p>
 <input type="search" id="hq" aria-label="Cari produk" placeholder="Cari produk">
 <div id="hl"></div>
+<h2>Isi harga beli manual</h2>
+<p>Barang di nota yang belum ada harga belinya. Isi harga per satuan yang sama dengan harga jualnya, lalu simpan.</p>
+<div id="mn"></div>
+<p><button id="ms">Simpan harga beli</button> <span id="mm" role="status"></span></p>
 </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
@@ -111,7 +115,7 @@ function merged(){
 }
 const table=(head,rows,num)=>`<div class="wrap"><table><tr>${head.map((x,i)=>`<th class="${num.includes(i)?'n':''}">${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${num.includes(i)?'n':''}">${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
 
-function render(){renderJual();renderHarga();$('#fh').disabled=$('#f').disabled}
+function render(){renderJual();renderHarga();renderManual();$('#fh').disabled=$('#f').disabled}
 function renderJual(){
   const {all,dup}=merged(), app=$('#app');
   if(!all.length){$('#bulanAtas').innerHTML=$('#big').textContent='';app.innerHTML='<p>Belum ada data. Unggah file Excel pertama Anda.</p>';return}
@@ -135,6 +139,10 @@ const ALIAS={'S. REFF 600':'SAMBAL REFFIL 600ML','S. STICK 9 GR':'SAMBAL STICK 9
 'KECAP G 520':'KECAP GUNA 520 REFF','K. REF NAS 520':'KECAP NAS REFF 520ML'};
 const rapi=t=>String(t).trim().toUpperCase().replace(/\s+/g,' ');
 function hargaBeli(nama,jual){
+  const man=sets.find(x=>x.key==='manual')?.items?.[rapi(nama)];
+  return man??hargaOtomatis(nama,jual);
+}
+function hargaOtomatis(nama,jual){
   const s=sets.find(x=>x.key==='harga');if(!s) return '';
   const k=rapi(nama), h=s.items.find(x=>rapi(x[0])===(ALIAS[k]||k));
   /* harga jual yang jauh berbeda berarti satuannya lain: biarkan kosong */
@@ -279,6 +287,38 @@ function renderHarga(){
   const c=$('#hq').value.trim().toLowerCase(), f=s.items.filter(x=>String(x[0]).toLowerCase().includes(c));
   el.innerHTML=`<p>${esc(s.name)}. ${esc(s.info)}. ${f.length} produk</p>`+table(s.head.map(esc),f.map(x=>s.head.map((_,i)=>typeof x[i]==='number'?x[i].toLocaleString('id-ID'):esc(x[i]))),[2,3,4,5]);
 }
+function renderManual(){
+  const man=sets.find(x=>x.key==='manual')?.items||{}, g=new Map();
+  for(const n of merged().all) for(const x of n.i){
+    const k=rapi(x[1]);
+    if(!k||x[2]<0||hargaOtomatis(x[1],x[2])!=='') continue;
+    const v=g.get(k)||{baris:0,jual:new Set()};v.baris++;v.jual.add(x[2]);g.set(k,v);
+  }
+  const rows=[...g].sort((a,b)=>b[1].baris-a[1].baris).map(([k,v])=>[esc(k),v.baris,[...v.jual].sort((a,b)=>a-b).map(j=>j.toLocaleString('id-ID')).join(' / '),
+    `<input inputmode="decimal" data-n="${esc(k)}" aria-label="Harga beli ${esc(k)}" value="${man[k]!=null?man[k].toLocaleString('id-ID'):''}" style="width:110px;font:inherit;text-align:right">`]);
+  $('#mn').innerHTML=rows.length?table(['Nama di nota','Baris','Harga jual','Harga beli'],rows,[1,2]):'<p>Semua barang sudah punya harga beli.</p>';
+}
+$('#ms').onclick=async()=>{
+  const isi={}, salah=[];
+  for(const el of document.querySelectorAll('#mn input')){
+    const t=el.value.trim().replace(/\./g,'').replace(',','.');
+    if(t&&!/^\d+(\.\d+)?$/.test(t)) salah.push(el.dataset.n); else isi[el.dataset.n]=t?Number(t):null;
+  }
+  if(salah.length){$('#mm').textContent='Harus angka: '+salah.join(', ');return}
+  const gabung=l=>{
+    const items={...l.find(x=>x.key==='manual')?.items,...isi};
+    for(const k in items) if(items[k]===null) delete items[k];
+    return {key:'manual',name:'Harga beli manual',notes:[],items};
+  };
+  $('#ms').disabled=true;
+  try{
+    let ok=true;
+    try{await change(l=>[...l.filter(x=>x.key!=='manual'),gabung(l)])}
+    catch(e){ok=await save(gabung(sets))}
+    render();$('#mm').textContent=ok?'Tersimpan di cloud.':'Tersimpan di perangkat ini saja (cloud menolak: '+galat+').';
+  }catch(e){$('#mm').textContent='Gagal menyimpan: '+(e&&e.message||e)}
+  $('#ms').disabled=false;
+};
 const tab=harga=>{$('#tabHarga').hidden=!harga;$('#tabJual').hidden=harga;$('#t1').className=harga?'':'on';$('#t2').className=harga?'on':''};
 $('#t1').onclick=()=>tab(false);
 $('#t2').onclick=()=>tab(true);
