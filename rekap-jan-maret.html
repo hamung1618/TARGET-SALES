@@ -173,7 +173,18 @@ async function change(fn){
   await cloudPut(next);sets=next;await local();
 }
 const drop=key=>change(l=>l.filter(s=>s.key!==key));
-const save=s=>change(l=>[...l.filter(x=>x.key!==s.key),s]).then(()=>true);
+let galat='';
+async function save(s){
+  try{await change(l=>[...l.filter(x=>x.key!==s.key),s]);return true}
+  catch(e){
+    /* cloud menolak: simpan di perangkat, dikirim lagi saat halaman dibuka berikutnya */
+    galat=(e&&(e.message||e.code))||'tidak diketahui';
+    sets=[...sets.filter(x=>x.key!==s.key),s];
+    await idb('readwrite',st=>st.put(sets,'sets'));
+    try{localStorage.removeItem('rekapNaikCloud')}catch(x){}
+    return false;
+  }
+}
 async function load(){
   let lokal=[];
   try{lokal=await idb('readonly',st=>st.get('sets'))||[]}catch(e){}
@@ -183,10 +194,13 @@ async function load(){
     let sudah=null;try{sudah=localStorage.getItem('rekapNaikCloud')}catch(e){}
     if(!sudah){
       const baru=lokal.filter(s=>!cloud.some(c=>c.key===s.key));
-      if(baru.length){cloud=[...cloud,...baru];await cloudPut(cloud)}
-      try{localStorage.setItem('rekapNaikCloud','1')}catch(e){}
+      try{
+        if(baru.length) await cloudPut([...cloud,...baru]);
+        localStorage.setItem('rekapNaikCloud','1');
+      }catch(e){galat=(e&&(e.message||e.code))||'tidak diketahui'}
+      cloud=[...cloud,...baru];
     }
-    sets=cloud;await local();$('#msg').textContent='Data tersimpan di cloud.';$('#f').disabled=false;
+    sets=cloud;await local();$('#msg').textContent=galat?'Sebagian data baru tersimpan di perangkat ini. Cloud menolak: '+galat:'Data tersimpan di cloud.';$('#f').disabled=false;
   }catch(e){
     sets=lokal;$('#msg').textContent='Cloud tidak terhubung. Data di perangkat ini hanya bisa dilihat; muat ulang saat online untuk mengunggah atau menghapus.';
   }
@@ -201,8 +215,8 @@ $('#f').onchange=async e=>{
       if(!s){out.push(file.name+': kolom Nama Outlet, JML, dan Harga Satuan tidak ditemukan.');continue}
       const old=sets.find(x=>x.key===s.key);
       const ok=await save(s);
-      out.push(`${file.name}: ${s.notes.length} nota ${jenis(s.type)} ${bln(s.main)} ${ok?'tersimpan':'terbaca, tetapi gagal disimpan'}${old?' (mengganti '+old.name+')':''}.`);
-    }catch(err){out.push(file.name+': gagal dibaca atau disimpan. Coba unggah lagi.')}
+      out.push(`${file.name}: ${s.notes.length} nota ${jenis(s.type)} ${bln(s.main)} ${ok?'tersimpan di cloud':'tersimpan di perangkat ini saja (cloud menolak: '+galat+')'}${old?' (mengganti '+old.name+')':''}.`);
+    }catch(err){out.push(file.name+': gagal. Penyebab: '+(err&&err.message||err))}
   }
   $('#msg').textContent=out.join('\n');e.target.value='';$('#f').disabled=false;render();
 };
