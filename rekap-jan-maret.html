@@ -139,9 +139,19 @@ function hargaBeli(nama,jual){
   /* harga jual yang jauh berbeda berarti satuannya lain: biarkan kosong */
   return h&&jual>=h[4]*0.85&&jual<=h[5]*1.15?h[2]:'';
 }
+/* profit hanya dihitung bila semua barang dalam nota punya harga beli; baris potongan (harga minus) mengurangi profit */
+function profit(n){
+  let p=0;
+  for(const x of n.i){
+    if(x[2]<0){p+=x[0]*x[2];continue}
+    const b=hargaBeli(x[1],x[2]);if(b==='') return '';
+    p+=x[0]*(x[2]-b);
+  }
+  return n.i.length?Math.round(p):'';
+}
 function baris(f){
   let no=0;
-  return f.flatMap(n=>(n.i.length?n.i:[null]).map((x,i)=>[++no,n.d.replace(/\/(\d\d)$/,'/20$1'),'',n.s.toUpperCase(),x?x[1].toUpperCase():'',x?x[0]:'','',x?hargaBeli(x[1],x[2]):'',x?x[2]:'','','',x?x[0]*x[2]:'',i?'':n.t,'',jenis(n.type).toUpperCase(),n.o.toUpperCase()]));
+  return f.flatMap(n=>(n.i.length?n.i:[null]).map((x,i)=>[++no,n.d.replace(/\/(\d\d)$/,'/20$1'),'',n.s.toUpperCase(),x?x[1].toUpperCase():'',x?x[0]:'','',x?hargaBeli(x[1],x[2]):'',x?x[2]:'','','',x?x[0]*x[2]:'',i?'':n.t,i?'':profit(n),jenis(n.type).toUpperCase(),n.o.toUpperCase()]));
 }
 async function simpanExcel(){
   const m=$('#xm').value, f=merged().all.filter(n=>(!m||n.m===m)&&(!bayar||n.type===bayar));
