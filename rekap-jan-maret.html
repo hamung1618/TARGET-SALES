@@ -128,9 +128,21 @@ function renderJual(){
   $('#q').oninput=e=>{q=e.target.value;list(v)};
 }
 const KOLOM=['NO','TANGGAL','NO. FAKTUR','SALES','PRODUK','QTY','SATUAN','HARGA BELI','HARGA JUAL','DISC','HARGA JUAL (DISC)','TOTAL','NOMINAL FAKTUR','PROFIT PER FAKTUR','PEMBAYARAN','CUSTOMER'];
+/* nama di nota -> nama di Data Harga; yang tidak ada di sini harus sama persis */
+const ALIAS={'S. REFF 600':'SAMBAL REFFIL 600ML','S. STICK 9 GR':'SAMBAL STICK 9 GR','S. MEJA':'SAMBAL BOTOL MEJA 130ML','S. CABE 500':'SAMBAL CABE 500GR',
+'SHZ SOAP KIREI':'SHZ KIREI 85GR','SHZ SOAP MYORI':'SHZ MYORI 85GR','SHZ SOAP HANA':'SHZ HANA 85GR',
+'KB BIBIR RJW':'KERUPUK BWG BIBIR RJW','KB PUTIH RJW':'KERUPUK BWG PUTIH RJW','KB BAWANG PUTIH RJW':'KERUPUK BWG PUTIH RJW',
+'KECAP G 520':'KECAP GUNA 520 REFF','K. REF NAS 520':'KECAP NAS REFF 520ML'};
+const rapi=t=>String(t).trim().toUpperCase().replace(/\s+/g,' ');
+function hargaBeli(nama,jual){
+  const s=sets.find(x=>x.key==='harga');if(!s) return '';
+  const k=rapi(nama), h=s.items.find(x=>rapi(x[0])===(ALIAS[k]||k));
+  /* harga jual yang jauh berbeda berarti satuannya lain: biarkan kosong */
+  return h&&jual>=h[4]*0.85&&jual<=h[5]*1.15?h[2]:'';
+}
 function baris(f){
   let no=0;
-  return f.flatMap(n=>(n.i.length?n.i:[null]).map((x,i)=>[++no,n.d.replace(/\/(\d\d)$/,'/20$1'),'',n.s.toUpperCase(),x?x[1].toUpperCase():'',x?x[0]:'','','',x?x[2]:'','','',x?x[0]*x[2]:'',i?'':n.t,'',jenis(n.type).toUpperCase(),n.o.toUpperCase()]));
+  return f.flatMap(n=>(n.i.length?n.i:[null]).map((x,i)=>[++no,n.d.replace(/\/(\d\d)$/,'/20$1'),'',n.s.toUpperCase(),x?x[1].toUpperCase():'',x?x[0]:'','',x?hargaBeli(x[1],x[2]):'',x?x[2]:'','','',x?x[0]*x[2]:'',i?'':n.t,'',jenis(n.type).toUpperCase(),n.o.toUpperCase()]));
 }
 async function simpanExcel(){
   const m=$('#xm').value, f=merged().all.filter(n=>(!m||n.m===m)&&(!bayar||n.type===bayar));
