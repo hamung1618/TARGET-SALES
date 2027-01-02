@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<title>Rekap PJ Jan-Maret</title>
+<meta name="claude:search" content="Halaman rekap penjualan cash dan tempo. Unggah file Excel tiap bulan, lalu lihat total per bulan dan tabel data nota yang bisa dicari. Tampilannya seperti buku penjualan dengan tabel bergaris.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fbfcfe;--card:#fff;--ink:#17213a;--mute:#5d6780;--line:#c9d3ea;--blue:#1f3f91;--on:#fff;--red:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10141f;--card:#171d2c;--ink:#e8ecf7;--mute:#9aa5c0;--line:#303a55;--blue:#9db4ff;--on:#10141f;--red:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10141f;--card:#171d2c;--ink:#e8ecf7;--mute:#9aa5c0;--line:#303a55;--blue:#9db4ff;--on:#10141f;--red:#ff8a80;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:1500px;margin:auto;padding:20px 14px 48px}
+h1{color:var(--blue);margin:0 0 4px;font-size:1.7rem}h2{color:var(--blue);font-size:1.1rem;margin:28px 0 8px}
+p{margin:4px 0;color:var(--mute)}
+label.up,button{font:inherit;font-weight:600;border:2px solid var(--blue);border-radius:4px;padding:8px 14px;cursor:pointer;background:transparent;color:var(--blue)}
+label.up{display:inline-block;background:var(--blue);color:var(--on);margin-top:10px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input[type=file]:focus-visible+label{outline:3px solid var(--red)}
+button.on{background:var(--blue);color:var(--on)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+#big{font-size:2.1rem;font-weight:700;font-variant-numeric:tabular-nums;margin:14px 0 0;color:var(--ink)}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{color:var(--blue);font-weight:600;border-bottom:2px solid var(--blue);white-space:nowrap}
+.n{text-align:right;white-space:nowrap}
+.faktur table{font-size:12px}.faktur th,.faktur td{white-space:nowrap}.faktur th{background:#1f4e79;color:#fff;text-align:center;border-color:#8aa6c4}
+#msg{color:var(--red);white-space:pre-line}
+select{font:inherit;padding:8px;background:var(--card);color:var(--ink);border:2px solid var(--blue);border-radius:4px}
+input[type=search]{font:inherit;width:100%;box-sizing:border-box;padding:9px;margin-bottom:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+</style></head><body><main>
+<p><a href="./index.html" style="color:var(--blue);font-weight:600">Kembali ke Target Sales</a></p>
+<h1>Rekap PJ Jan-Maret</h1>
+<p>Unggah Excel cash atau tempo, boleh beberapa sekaligus. File dengan jenis dan bulan yang sama akan <b>mengganti</b> data lamanya.</p>
+<input type="file" id="f" accept=".xlsx,.xls" multiple disabled><label class="up" for="f">Unggah file Excel</label>
+<p id="msg">Memuat data tersimpan…</p>
+<div id="app"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=s=>document.querySelector(s), BLN='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+const bln=m=>m?BLN[+m.slice(5)-1]+' '+m.slice(0,4):'Tanpa tanggal';
+const jenis=t=>t==='cash'?'Cash':'Tempo';
+let sets=[], month='', q='', bayar='';
+
+function ym(v){
+  if(typeof v==='number'){const d=XLSX.SSF.parse_date_code(v);return d?[`${d.y}-${String(d.m).padStart(2,'0')}`,`${d.d}/${d.m}/${d.y%100}`]:null}
+  const m=String(v).match(/^\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  return m&&m[2]>=1&&m[2]<=12?[`${m[3].length===2?'20'+m[3]:m[3]}-${m[2].padStart(2,'0')}`,m[0].trim()]:null;
+}
+function parse(wb,name){
+  const notes=[];let type=null;
+  for(const sn of wb.SheetNames){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:null,raw:true});
+    const h=(rows[0]||[]).map(x=>String(x??'').trim().toLowerCase());
+    const ix=k=>h.indexOf(k), c={tgl:ix('tgl sales'),s:ix('sales'),o:ix('nama outlet'),a:ix('alamat'),j:ix('jml'),b:ix('jenis'),p:ix('harga satuan'),t:ix('total di buku'),d:ix('dibayar'),m:ix('sisa'),k:ix('keterangan')};
+    if(c.o<0||c.j<0||c.p<0) continue;
+    type=/cash/i.test(name+' '+sn)?'cash':(/tempo/i.test(name)||c.d>=0?'tempo':'cash');
+    let date=null,sales='',cur=null;
+    for(const r of rows.slice(1)){
+      if(r[c.tgl]!=null){date=ym(r[c.tgl]);cur=null}
+      if(r[c.s]!=null) sales=String(r[c.s]).trim();
+      const o=String(r[c.o]??'').trim(), q_=Number(r[c.j]), tot=r[c.t];
+      if(/^total|tidak ada/i.test(o)){cur=null;continue}
+      if(o&&!(cur&&cur.o===o&&tot==null)){
+        cur={m:date?date[0]:'',d:date?date[1]:'',s:sales,o,a:String(r[c.a]??''),t:typeof tot==='number'?tot:null,byr:Number(r[c.d])||0,sisa:Number(r[c.m])||0,k:String(r[c.k]??''),i:[]};
+        notes.push(cur);
+      }
+      if(cur&&r[c.j]!=null&&q_) cur.i.push([q_,String(r[c.b]??'').trim(),Number(r[c.p])||0]);
+      if(!o&&r[c.j]==null) cur=null;
+    }
+  }
+  notes.forEach(n=>{if(n.t==null)n.t=n.i.reduce((a,x)=>a+x[0]*x[2],0)});
+  if(!notes.length) return null;
+  const cnt={};notes.forEach(n=>cnt[n.m]=(cnt[n.m]||0)+1);
+  const main=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  return {key:type+'|'+main,type,main,name,notes};
+}
+
+/* nota yang sama di dua file berbeda hanya dihitung sekali */
+function merged(){
+  const g=new Map();let dup=0;
+  for(const s of sets) for(const n of s.notes){
+    const id=[s.type,n.d,n.o.toLowerCase(),n.t].join('|');
+    if(!g.has(id)) g.set(id,new Map());
+    const by=g.get(id);if(!by.has(s.key))by.set(s.key,[]);
+    by.get(s.key).push({...n,type:s.type});
+  }
+  const all=[];
+  for(const by of g.values()){
+    const lists=[...by.values()].sort((a,b)=>b.length-a.length);
+    all.push(...lists[0]);lists.slice(1).forEach(l=>dup+=l.length);
+  }
+  return {all,dup};
+}
+const table=(head,rows,num)=>`<div class="wrap"><table><tr>${head.map((x,i)=>`<th class="${num.includes(i)?'n':''}">${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${num.includes(i)?'n':''}">${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+
+function render(){
+  const {all,dup}=merged(), app=$('#app');
+  if(!all.length){app.innerHTML='<p>Belum ada data. Unggah file Excel pertama Anda.</p>';return}
+  const months=[...new Set(all.map(n=>n.m))].sort();
+  if(month&&!months.includes(month)) month='';
+  const v=month?all.filter(n=>n.m===month):all, sum=l=>l.reduce((a,n)=>a+n.t,0);
+  let h=`<div class="bar">${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua bulan'}</button>`).join('')}</div>
+  <div id="big">${rp(sum(v))}</div><p>${month?bln(month):'Semua bulan'}, ${v.length} nota${dup?`. ${dup} nota ganda antar-file tidak dihitung dua kali`:''}</p>
+  <h2>Per bulan</h2>`+table(['Bulan','Cash','Tempo','Total','Nota'],months.map(m=>{const l=all.filter(n=>n.m===m);return [bln(m),rp(sum(l.filter(n=>n.type==='cash'))),rp(sum(l.filter(n=>n.type==='tempo'))),rp(sum(l)),l.length]}),[1,2,3,4]);
+  h+=`<h2>Daftar nota</h2><div class="bar" style="margin:0 0 8px;align-items:center">Bulan: ${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua'}</button>`).join('')}</div><div class="bar" style="margin:0 0 8px;align-items:center">Pembayaran: ${[['','Semua'],['cash','Cash'],['tempo','Tempo']].map(([k,t])=>`<button data-p="${k}" class="${k===bayar?'on':''}">${t}</button>`).join('')}</div><div class="bar" style="margin:0 0 8px;align-items:center"><label for="xm">Simpan Excel:</label><select id="xm">${['',...months].map(m=>`<option value="${m}" ${m===month?'selected':''}>${m?bln(m):'Semua bulan'}</option>`).join('')}</select><button data-x="1">Simpan Excel</button><span id="xs" role="status"></span></div><input type="search" id="q" aria-label="Cari nota" placeholder="Cari outlet, alamat, sales, atau barang" value="${esc(q)}"><div id="list"></div>
+  <h2>File tersimpan</h2>`+table(['File','Jenis','Bulan','Nota',''],sets.map((s,i)=>[esc(s.name),jenis(s.type),bln(s.main),s.notes.length,`<button data-del="${i}">Hapus</button>`]),[3]);
+  app.innerHTML=h;list(v);
+  $('#q').oninput=e=>{q=e.target.value;list(v)};
+}
+const KOLOM=['NO','TANGGAL','NO. FAKTUR','SALES','PRODUK','QTY','SATUAN','HARGA BELI','HARGA JUAL','DISC','HARGA JUAL (DISC)','TOTAL','NOMINAL FAKTUR','PROFIT PER FAKTUR','PEMBAYARAN','CUSTOMER'];
+function baris(f){
+  let no=0;
+  return f.flatMap(n=>(n.i.length?n.i:[null]).map((x,i)=>[++no,n.d.replace(/\/(\d\d)$/,'/20$1'),'',n.s.toUpperCase(),x?x[1].toUpperCase():'',x?x[0]:'','','',x?x[2]:'','','',x?x[0]*x[2]:'',i?'':n.t,'',jenis(n.type).toUpperCase(),n.o.toUpperCase()]));
+}
+async function simpanExcel(){
+  const m=$('#xm').value, f=merged().all.filter(n=>(!m||n.m===m)&&(!bayar||n.type===bayar));
+  if(!f.length){$('#xs').textContent='Tidak ada data untuk pilihan ini.';return}
+  const ws=XLSX.utils.aoa_to_sheet([KOLOM,...baris(f)]);
+  for(const k in ws) if(k[0]!=='!'&&ws[k].t==='n'&&!/^[AF]\d/.test(k)) ws[k].z='#,##0';
+  ws['!cols']=KOLOM.map((h,i)=>({wch:i===4||i===15?28:Math.max(h.length+2,11)}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Penjualan');
+  const data=new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const filename=`penjualan_${m||'semua-bulan'}_${bayar||'cash-tempo'}.xlsx`;
+  try{
+    if(window.claude){
+      const dl=await claude.use('downloads');
+      if(!dl){$('#xs').textContent='Unduhan tidak tersedia di tampilan ini.';return}
+      await dl.save({filename,data});
+    }else{
+      const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    }
+    $('#xs').textContent=filename+' disiapkan.';
+  }catch(e){$('#xs').textContent='File tidak tersimpan. Coba lagi.'}
+}
+function list(v){
+  const s=q.toLowerCase(), f=v.filter(n=>(!bayar||n.type===bayar)&&(!s||[n.o,n.a,n.s,n.k,...n.i.map(x=>x[1])].join(' ').toLowerCase().includes(s)));
+  const num=x=>typeof x==='number'?Math.round(x).toLocaleString('id-ID'):esc(x);
+  const rows=baris(f).map(r=>r.map((x,i)=>i===0||i===5?x:i===12&&x!==''?`<b>${num(x)}</b>`:num(x)));
+  $('#list').innerHTML=`<p>${f.length} nota, ${rows.length} baris, nominal faktur ${rp(f.reduce((a,n)=>a+n.t,0))}</p>`+'<div class="faktur">'+table(KOLOM,rows,[0,5,7,8,10,11,12,13])+'</div>';
+}
+
+/* penyimpanan: sama dengan aplikasi utama (Supabase, tabel app_sync), baris terpisah; IndexedDB sebagai cadangan di perangkat */
+const ROW='rekap_jan_maret', IDB='rekapNota__kucingTerbang_7x9qZ';
+let sb=null;
+try{if(window.supabase)sb=window.supabase.createClient('https://jkqtzrmqdxubakywglwd.supabase.co','sb_publishable_0QfAqnkHsqD8O_hELInyeQ_f9YYUaoz',{auth:{persistSession:false,autoRefreshToken:false}})}catch(e){}
+const idb=(mode,fn)=>new Promise((ok,no)=>{
+  const o=indexedDB.open(IDB,1);
+  o.onupgradeneeded=()=>o.result.createObjectStore('laciNota');
+  o.onerror=()=>no(o.error);
+  o.onsuccess=()=>{const d=o.result,tx=d.transaction('laciNota',mode),r=fn(tx.objectStore('laciNota'));tx.oncomplete=()=>{d.close();ok(r.result)};tx.onabort=()=>{d.close();no(tx.error)}};
+});
+const local=()=>idb('readwrite',st=>st.put(sets,'sets')).catch(()=>{});
+async function cloudGet(){
+  if(!sb) throw new Error('offline');
+  const {data,error}=await sb.from('app_sync').select('data').eq('id',ROW).maybeSingle();
+  if(error) throw error;
+  return data&&data.data&&data.data.sets||null;
+}
+async function cloudPut(next){
+  const {error}=await sb.from('app_sync').upsert({id:ROW,data:{sets:next},updated_at:new Date().toISOString()},{onConflict:'id'});
+  if(error) throw error;
+}
+/* ambil data cloud terbaru dulu, baru diubah, supaya unggahan dari perangkat lain tidak tertimpa */
+async function change(fn){
+  const next=fn(await cloudGet()||[]);
+  await cloudPut(next);sets=next;await local();
+}
+const drop=key=>change(l=>l.filter(s=>s.key!==key));
+const save=s=>change(l=>[...l.filter(x=>x.key!==s.key),s]).then(()=>true);
+async function load(){
+  let lokal=[];
+  try{lokal=await idb('readonly',st=>st.get('sets'))||[]}catch(e){}
+  try{
+    let cloud=await cloudGet()||[];
+    /* data yang sebelumnya hanya ada di perangkat ini dikirim sekali ke cloud */
+    let sudah=null;try{sudah=localStorage.getItem('rekapNaikCloud')}catch(e){}
+    if(!sudah){
+      const baru=lokal.filter(s=>!cloud.some(c=>c.key===s.key));
+      if(baru.length){cloud=[...cloud,...baru];await cloudPut(cloud)}
+      try{localStorage.setItem('rekapNaikCloud','1')}catch(e){}
+    }
+    sets=cloud;await local();$('#msg').textContent='Data tersimpan di cloud.';$('#f').disabled=false;
+  }catch(e){
+    sets=lokal;$('#msg').textContent='Cloud tidak terhubung. Data di perangkat ini hanya bisa dilihat; muat ulang saat online untuk mengunggah atau menghapus.';
+  }
+  render();
+}
+$('#f').onchange=async e=>{
+  const files=[...e.target.files], out=[];$('#f').disabled=true;
+  for(const file of files){
+    $('#msg').textContent='Membaca '+file.name+'…';
+    try{
+      const s=parse(XLSX.read(await file.arrayBuffer()),file.name);
+      if(!s){out.push(file.name+': kolom Nama Outlet, JML, dan Harga Satuan tidak ditemukan.');continue}
+      const old=sets.find(x=>x.key===s.key);
+      const ok=await save(s);
+      out.push(`${file.name}: ${s.notes.length} nota ${jenis(s.type)} ${bln(s.main)} ${ok?'tersimpan':'terbaca, tetapi gagal disimpan'}${old?' (mengganti '+old.name+')':''}.`);
+    }catch(err){out.push(file.name+': gagal dibaca atau disimpan. Coba unggah lagi.')}
+  }
+  $('#msg').textContent=out.join('\n');e.target.value='';$('#f').disabled=false;render();
+};
+$('#app').onclick=async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.x){await simpanExcel()}
+  else if(b.dataset.p!==undefined){bayar=b.dataset.p;render()}
+  else if(b.dataset.m!==undefined){month=b.dataset.m;render()}
+  else if(b.dataset.del!==undefined){
+    if(b.textContent==='Hapus'){b.textContent='Yakin hapus?';return}
+    try{await drop(sets[+b.dataset.del].key);render()}catch(err){$('#msg').textContent='Gagal menghapus. Coba lagi.'}
+  }
+};
+load();
+</script></body></html>
