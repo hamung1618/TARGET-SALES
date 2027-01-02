@@ -29,6 +29,9 @@ th{color:var(--blue);font-weight:600;border-bottom:2px solid var(--blue);white-s
 #msg{color:var(--red);white-space:pre-line}
 select{font:inherit;padding:8px;background:var(--card);color:var(--ink);border:2px solid var(--blue);border-radius:4px}
 input[type=search]{font:inherit;width:100%;box-sizing:border-box;padding:9px;margin-bottom:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.saring{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;margin-bottom:8px}
+.grup{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.saring button,.saring select{font-size:13px;padding:6px 10px}
 </style></head><body><main>
 <p><a href="./index.html" style="color:var(--blue);font-weight:600">Kembali ke Target Sales</a></p>
 <h1>Rekap PJ Jan-Maret</h1>
@@ -108,7 +111,7 @@ function render(){
   let h=`<div class="bar">${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua bulan'}</button>`).join('')}</div>
   <div id="big">${rp(sum(v))}</div><p>${month?bln(month):'Semua bulan'}, ${v.length} nota${dup?`. ${dup} nota ganda antar-file tidak dihitung dua kali`:''}</p>
   <h2>Per bulan</h2>`+table(['Bulan','Cash','Tempo','Total','Nota'],months.map(m=>{const l=all.filter(n=>n.m===m);return [bln(m),rp(sum(l.filter(n=>n.type==='cash'))),rp(sum(l.filter(n=>n.type==='tempo'))),rp(sum(l)),l.length]}),[1,2,3,4]);
-  h+=`<h2>Daftar nota</h2><div class="bar" style="margin:0 0 8px;align-items:center">Bulan: ${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua'}</button>`).join('')}</div><div class="bar" style="margin:0 0 8px;align-items:center">Pembayaran: ${[['','Semua'],['cash','Cash'],['tempo','Tempo']].map(([k,t])=>`<button data-p="${k}" class="${k===bayar?'on':''}">${t}</button>`).join('')}</div><div class="bar" style="margin:0 0 8px;align-items:center"><label for="xm">Simpan Excel:</label><select id="xm">${['',...months].map(m=>`<option value="${m}" ${m===month?'selected':''}>${m?bln(m):'Semua bulan'}</option>`).join('')}</select><button data-x="1">Simpan Excel</button><span id="xs" role="status"></span></div><input type="search" id="q" aria-label="Cari nota" placeholder="Cari outlet, alamat, sales, atau barang" value="${esc(q)}"><div id="list"></div>
+  h+=`<h2>Daftar nota</h2><div class="saring"><div class="grup">Bulan: ${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua'}</button>`).join('')}</div><div class="grup">Pembayaran: ${[['','Semua'],['cash','Cash'],['tempo','Tempo']].map(([k,t])=>`<button data-p="${k}" class="${k===bayar?'on':''}">${t}</button>`).join('')}</div><div class="grup"><label for="xm">Simpan Excel:</label><select id="xm">${['',...months].map(m=>`<option value="${m}" ${m===month?'selected':''}>${m?bln(m):'Semua bulan'}</option>`).join('')}</select><button data-x="1">Simpan Excel</button><span id="xs" role="status"></span></div></div><input type="search" id="q" aria-label="Cari nota" placeholder="Cari outlet, alamat, sales, atau barang" value="${esc(q)}"><div id="list"></div>
   <h2>File tersimpan</h2>`+table(['File','Jenis','Bulan','Nota',''],sets.map((s,i)=>[esc(s.name),jenis(s.type),bln(s.main),s.notes.length,`<button data-del="${i}">Hapus</button>`]),[3]);
   app.innerHTML=h;list(v);
   $('#q').oninput=e=>{q=e.target.value;list(v)};
