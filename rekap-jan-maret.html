@@ -38,8 +38,7 @@ input[type=search]{font:inherit;width:100%;box-sizing:border-box;padding:9px;mar
 <div class="bar" style="margin:6px 0 10px"><button id="t1" class="on">Rekap penjualan</button><button id="t2">Data Harga</button></div>
 <div id="tabJual">
 <p>Unggah Excel cash atau tempo, boleh beberapa sekaligus. File dengan jenis dan bulan yang sama akan <b>mengganti</b> data lamanya.</p>
-<input type="file" id="f" accept=".xlsx,.xls" multiple disabled><label class="up" for="f">Unggah file Excel</label>
-<p id="msg">Memuat data tersimpan…</p>
+<div class="saring"><input type="file" id="f" accept=".xlsx,.xls" multiple disabled><label class="up" for="f" style="margin:0">Unggah file Excel</label><div id="bulanAtas" class="grup"></div><p id="msg" style="margin:0">Memuat data tersimpan…</p></div>
 <div id="app"></div>
 </div>
 <div id="tabHarga" hidden>
@@ -115,12 +114,12 @@ const table=(head,rows,num)=>`<div class="wrap"><table><tr>${head.map((x,i)=>`<t
 function render(){renderJual();renderHarga();$('#fh').disabled=$('#f').disabled}
 function renderJual(){
   const {all,dup}=merged(), app=$('#app');
-  if(!all.length){app.innerHTML='<p>Belum ada data. Unggah file Excel pertama Anda.</p>';return}
+  if(!all.length){$('#bulanAtas').innerHTML='';app.innerHTML='<p>Belum ada data. Unggah file Excel pertama Anda.</p>';return}
   const months=[...new Set(all.map(n=>n.m))].sort();
   if(month&&!months.includes(month)) month='';
   const v=month?all.filter(n=>n.m===month):all, sum=l=>l.reduce((a,n)=>a+n.t,0);
-  let h=`<div class="bar">${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua bulan'}</button>`).join('')}</div>
-  <div id="big">${rp(sum(v))}</div><p>${month?bln(month):'Semua bulan'}, ${v.length} nota${dup?`. ${dup} nota ganda antar-file tidak dihitung dua kali`:''}</p>
+  $('#bulanAtas').innerHTML=`${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua bulan'}</button>`).join('')}`;
+  let h=`<div id="big">${rp(sum(v))}</div><p>${month?bln(month):'Semua bulan'}, ${v.length} nota${dup?`. ${dup} nota ganda antar-file tidak dihitung dua kali`:''}</p>
   <h2>Per bulan</h2>`+table(['Bulan','Cash','Tempo','Total','Nota'],months.map(m=>{const l=all.filter(n=>n.m===m);return [bln(m),rp(sum(l.filter(n=>n.type==='cash'))),rp(sum(l.filter(n=>n.type==='tempo'))),rp(sum(l)),l.length]}),[1,2,3,4]);
   h+=`<h2>Daftar nota</h2><div class="saring"><div class="grup">Bulan: ${['',...months].map(m=>`<button data-m="${m}" class="${m===month?'on':''}">${m?bln(m):'Semua'}</button>`).join('')}</div><div class="grup">Pembayaran: ${[['','Semua'],['cash','Cash'],['tempo','Tempo']].map(([k,t])=>`<button data-p="${k}" class="${k===bayar?'on':''}">${t}</button>`).join('')}</div><div class="grup"><label for="xm">Simpan Excel:</label><select id="xm">${['',...months].map(m=>`<option value="${m}" ${m===month?'selected':''}>${m?bln(m):'Semua bulan'}</option>`).join('')}</select><button data-x="1">Simpan Excel</button><span id="xs" role="status"></span></div></div><input type="search" id="q" aria-label="Cari nota" placeholder="Cari outlet, alamat, sales, atau barang" value="${esc(q)}"><div id="list"></div>
   <h2>File tersimpan</h2>`+table(['File','Jenis','Bulan','Nota',''],sets.map((s,i)=>s.items?null:[esc(s.name),jenis(s.type),bln(s.main),s.notes.length,`<button data-del="${i}">Hapus</button>`]).filter(Boolean),[3]);
@@ -246,7 +245,7 @@ $('#f').onchange=async e=>{
   }
   $('#msg').textContent=out.join('\n');e.target.value='';$('#f').disabled=false;render();
 };
-$('#app').onclick=async e=>{
+$('#bulanAtas').onclick=$('#app').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.x){await simpanExcel()}
   else if(b.dataset.p!==undefined){bayar=b.dataset.p;render()}
